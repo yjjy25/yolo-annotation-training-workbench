@@ -246,21 +246,23 @@ def test_near_duplicate_candidate_search_is_bounded_and_reports_limit(tmp_path):
     assert any("上限" in text for text in preview["warnings"])
 
 
-def test_individual_mode_splits_identical_images_by_name_and_skips_group_scan(tmp_path, monkeypatch):
+def test_individual_mode_keeps_exact_duplicates_together_and_skips_related_scan(tmp_path, monkeypatch):
     project = project_at(tmp_path)
     for i in range(10):
-        add_image(project, f"{i}.png", textured())
+        add_image(project, f"{i}.png", (max(i, 1) * 20, 30, 40))
     video(project, "single", [p.name for p in project.images])
     def reject_grouping(*args):
         raise AssertionError("individual mode must not scan for source/near duplicates")
-    monkeypatch.setattr(dataset_split, "_group_images", reject_grouping)
+    monkeypatch.setattr(dataset_split, "_video_sources", reject_grouping)
+    monkeypatch.setattr(dataset_split, "_join_near_images", reject_grouping)
     options = {"split_grouped": False, "mode": "count", "count": 3}
     preview = project.split_preview(options)
     assert preview["ready"] and preview["val"] == 3
-    assert preview["video_groups"] == preview["similar_groups"] == 0
+    assert preview["video_groups"] == 0 and preview["similar_groups"] == 1
     directory, manifest = rows(project, options)
     assert sum(row["split"] == "val" for row in manifest["images"]) == 3
-    assert manifest["source_grouping"]["algorithm"] == "seeded-individual-images"
+    assert len({row["split"] for row in manifest["images"] if row["image"] in {"0.png", "1.png"}}) == 1
+    assert manifest["source_grouping"]["algorithm"] == "seeded-exact-duplicate-groups"
     assert project.split_preview()["dataset_revision"] == preview["dataset_revision"]
     assert project.split_preview(options)["dataset_revision"] == preview["dataset_revision"]
 
@@ -286,9 +288,48 @@ def test_disabling_grouping_repartitions_frozen_split_to_exact_target(tmp_path):
 def test_removing_individual_image_clears_only_its_frozen_entry(tmp_path):
     project = project_at(tmp_path)
     for i in range(3):
-        add_image(project, f"{i}.png", textured())
+        add_image(project, f"{i}.png", (i * 20, 30, 40))
     rows(project, {"split_grouped": False})
     project.remove_image(project.root / "images" / "0.png")
     assignments = read_json(project.root / "splits.json")["assignments"]
     assert "image:0.png" not in assignments
     assert set(assignments) == {"image:1.png", "image:2.png"}
+
+
+def test_individual_mode_blocks_legacy_exact_duplicate_leakage(tmp_path):
+    project = project_at(tmp_path)
+    for i, color in enumerate([(20, 30, 40), (20, 30, 40), (90, 30, 40)]):
+        add_image(project, f"{i}.png", color)
+    options = {"split_grouped": False}
+    write_json(project.root / "splits.json", {"settings": project.split_settings(options),
+               "assignments": {"image:0.png": "train", "image:1.png": "val", "image:2.png": "val"}})
+    preview = project.split_preview(options)
+    assert not preview["ready"] and "跨越" in preview["reason"]
+    _, manifest = rows(project, {**options, "seed": 10})
+    assert len({row["split"] for row in manifest["images"] if row["image"] in {"0.png", "1.png"}}) == 1
+
+
+def test_preview_reports_class_coverage_and_training_rejects_empty_positive_split(tmp_path):
+    project = project_at(tmp_path)
+    project.data["classes"].append("rare")
+    for i in range(4):
+        add_image(project, f"{i}.png", (20 * i, 30, 40))
+    options = {"split_grouped": False, "seed": 1}
+    preview = project.split_preview(options)
+    assert preview["ready"] and not preview["training_ready"]
+    assert "没有目标标注" in preview["training_reason"]
+    with pytest.raises(ValueError, match="没有目标标注"):
+        project.build_dataset(options, require_train_labels=True)
+    assert not list((project.root / "datasets").iterdir())
+
+    # The fixed seed places image 3 in validation. Training cannot learn its class.
+    for i, label in ((0, "object"), (3, "rare")):
+        sidecar = project.annotation(f"{i}.png")
+        data = read_json(sidecar)
+        data["shapes"] = [{"shape_type": "rectangle", "label": label,
+                           "points": [[5, 5], [15, 5], [15, 15], [5, 15]]}]
+        write_json(sidecar, data)
+    preview = project.split_preview(options)
+    assert preview["training_ready"]
+    assert preview["class_counts"] == {"train": {"object": 1, "rare": 0}, "val": {"object": 0, "rare": 1}}
+    assert any("训练集缺少类别标注：rare" in warning for warning in preview["warnings"])

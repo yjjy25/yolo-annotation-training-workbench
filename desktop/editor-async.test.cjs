@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const nodes=new Map(),node=s=>{if(!nodes.has(s))nodes.set(s,{});return nodes.get(s);};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const context={window:{workbench:{asset:async name=>({url:name})}},document:{addEventListener(){},querySelector:node},structuredClone,Promise,
+const context={window:{workbench:{asset:async name=>({url:name})}},document:{addEventListener(){},querySelector:node},structuredClone,Promise,setTimeout,clearTimeout,
  Image:class{async decode(){await pause(5);if(this.src==='bad')throw new Error('decode failure');}},confirm:()=>true};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'editor.js'),'utf8'),context);
 const proto=context.window.AnnotationEditor.prototype;
@@ -32,6 +32,23 @@ function make(){
  ({e,calls}=make());const first=e.open('first');await pause(2);const second=e.open('last');await Promise.all([first,second]);assert.equal(e.name,'last');
  assert.equal(calls.filter(c=>c.method==='load_annotation').length,2);
  console.log('PASS a superseded in-flight load cannot commit stale content');
+ ({e,calls}=make());let releaseDecode;
+ const slowDecode=new Promise(resolve=>{releaseDecode=resolve;});
+ const replacement={id:'replacement'},oldPixels=e.image;
+ e.prefetchImage=name=>name==='slow'?slowDecode:Promise.resolve(replacement);
+ const slow=e.open('slow');
+ await pause(2);
+ assert.ok(calls.some(call=>call.name==='slow'),'annotation starts during image decode');
+ assert.equal(e.image,oldPixels);
+ const quick=e.open('quick');
+ try{
+  await Promise.race([quick,pause(200).then(()=>{throw new Error('latest request waited for the stale decode');})]);
+  assert.equal(e.image,replacement);
+  assert.equal(e.name,'quick');
+ }finally{releaseDecode({id:'stale'});}
+ await slow;await pause(5);
+ assert.equal(e.image,replacement,'late decode cannot replace painted pixels');
+ console.log('PASS latest switch overtakes a slow decode without blanking the canvas');
  ({e,calls}=make());const pixels=e.image;await assert.rejects(e.open('missing'),/temporary load failure/);assert.equal(e.name,'old');assert.equal(e.image,pixels);
  await assert.rejects(e.open('bad'),/decode failure/);assert.equal(e.image,pixels);assert.equal(e.baseHash,'old-hash');
  console.log('PASS load and decode failures preserve the current usable canvas');
@@ -41,6 +58,13 @@ function make(){
  ({e,calls}=make());e.dirty=true;const confirmation=e.confirmSave(),opening=e.open('next');await Promise.all([confirmation,opening]);
  assert.equal(calls[0].method,'save_annotation');assert.equal(calls[0].name,'old');assert.equal(e.name,'next');
  console.log('PASS navigation waits for confirmation of the original image');
+ ({e,calls}=make());e.dirty=true;let automaticMoves=0;
+ e.callbacks.navigate=async()=>{automaticMoves++;await e.open('automatic-next');};
+ const approving=e.approve();await pause(2);const selected=e.open('clicked-during-save');
+ await Promise.all([approving,selected]);
+ assert.equal(e.name,'clicked-during-save');
+ assert.equal(automaticMoves,0,'a manual switch wins over an outstanding save-and-next');
+ console.log('PASS save-and-next cannot override a newer manual switch');
  ({e,calls}=make());e.pending=[[1,1],[2,2]];e.closePendingContour=()=>false;
  await assert.rejects(e.open('next'),/当前轮廓/);assert.equal(e.name,'old');assert.equal(e.pending.length,2);assert.equal(calls.length,0);
  console.log('PASS unfinished contours remain visible instead of being discarded on navigation');

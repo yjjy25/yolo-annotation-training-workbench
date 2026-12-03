@@ -331,6 +331,8 @@
   if(owner!==currentProject())return;
   const select=document.getElementById('train-model'),option=document.createElement('option');
   option.value=artifact.model_path;option.textContent=`结构设计 ${artifact.revision}（从零训练）`;select.append(option);select.value=option.value;
+   const initialization=document.getElementById('train-initialization');
+   initialization.value='scratch';initialization.dispatchEvent(new Event('change'));
   document.getElementById('train-imgsz').value=artifact.design.imgsz;
   toast('已选择检查通过的结构；确认数据划分和训练参数后开始训练。');
  };

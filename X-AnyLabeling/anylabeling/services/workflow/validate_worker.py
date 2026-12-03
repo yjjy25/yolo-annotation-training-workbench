@@ -33,6 +33,7 @@ def main():
             custom_path=payload.get("custom_path") or None,
             video_step=payload.get("video_step", 1.0),
             iou=payload.get("iou", 0.7),
+            run_id=payload.get("id"),
         )
     except Exception as error:  # surfaced to the UI as a failed validation
         traceback.print_exc()

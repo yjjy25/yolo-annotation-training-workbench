@@ -296,12 +296,15 @@ def test_export_install_reports_missing_pip(monkeypatch):
 
 
 @pytest.mark.parametrize("thresholds", [{}, {"conf": 0.25, "iou": 0.7}])
+@pytest.mark.parametrize("expected_task", [None, "detect", "segment"])
 def test_train_runs_with_only_worker_payload_and_framework_modules(
-    monkeypatch, tmp_path, thresholds
+    monkeypatch, tmp_path, thresholds, expected_task
 ):
     calls = {}
 
     class FakeYOLO:
+        task = "detect"
+
         def add_callback(self, name, callback):
             calls.setdefault("callbacks", {})[name] = callback
 
@@ -341,6 +344,15 @@ def test_train_runs_with_only_worker_payload_and_framework_modules(
         "paths": {"weights_directory": str(weights_directory)},
         "options": {"auto_install_packages": False},
     }
+
+    if expected_task:
+        payload["options"]["expected_task"] = expected_task
+    if expected_task == "segment":
+        with pytest.raises(ValueError, match="初始权重任务为 detect，当前项目任务为 segment"):
+            worker.run_train(payload)
+        assert "train" not in calls
+        assert not any(event == "training_started" for event, _data in events)
+        return
 
     worker.run_train(payload)
 

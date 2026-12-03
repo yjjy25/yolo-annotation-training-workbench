@@ -7,7 +7,7 @@ import time
 
 from PyQt6 import QtCore
 from anylabeling.services.workflow import desktop as storage
-from anylabeling.services.workflow.project import Project, write_json, template_hash
+from anylabeling.services.workflow.project import Project, read_json, write_json, template_hash
 
 
 class DesktopController(QtCore.QObject):
@@ -28,10 +28,6 @@ class DesktopController(QtCore.QObject):
         self.video_job=None
         self.video_payload=None
         self.video_kind="import"
-        # NMS thresholds from the training page. They are deliberately not part of
-        # the training payload; they are kept here so the validate page can reuse
-        # the value the user last typed.
-        self.nms_settings={"iou":0.7,"conf":0.25}
 
     def project(self):
         if not self.workflow.project:
@@ -39,6 +35,13 @@ class DesktopController(QtCore.QObject):
         return self.workflow.project
 
     def call(self,method,args):
+        if method in {"load_annotation", "save_annotation", "accept", "remove_image"}:
+            expected_root = args.get("project_root")
+            if expected_root is not None and (
+                not isinstance(expected_root, str)
+                or Path(expected_root).resolve() != self.project().root.resolve()
+            ):
+                raise ValueError("项目已切换，请在当前项目中重试。")
         if method=="training_model_catalog":
             from anylabeling.services.workflow.training_weights import training_catalog
             project=self.project()
@@ -258,6 +261,8 @@ class DesktopController(QtCore.QObject):
         if method=="predict":
             if self.export_job.active():
                 raise ValueError("模型转换正在运行，请先完成或停止。")
+            if self.validation_active():
+                raise ValueError("模型验证正在运行，请先完成或停止验证再预标注。")
             self.select_weights(args["weights"])
             self.workflow.device.setCurrentText(str(args.get("device","cpu")))
             self.workflow.confidence.setValue(float(args.get("confidence",.25)))
@@ -273,8 +278,11 @@ class DesktopController(QtCore.QObject):
             self.workflow.last_count=None
             return result
         if method=="advanced":
-            if args.get("panel")=="training" and self.job and self.job.state()!=QtCore.QProcess.ProcessState.NotRunning:
-                raise ValueError("训练已在集成训练页运行，请在该页查看日志或停止。")
+            if args.get("panel")=="training":
+                if self.job and self.job.state()!=QtCore.QProcess.ProcessState.NotRunning:
+                    raise ValueError("训练已在集成训练页运行，请在该页查看日志或停止。")
+                if self.validation_active():
+                    raise ValueError("模型验证正在运行，请先完成或停止验证再训练。")
             if hasattr(self.bridge,"inline"):
                 self.bridge.inline.show(True,args.get("width",1000),args.get("height",650))
             else:
@@ -323,7 +331,27 @@ class DesktopController(QtCore.QObject):
             return inspect_weights(args.get("weights", ""))
         if method=="split_preview":
             return self.project().split_preview(args)
+        if method=="project_split_settings":
+            return self.project_split_settings()
         raise ValueError("不支持的操作。")
+
+    def project_split_settings(self):
+        project = self.project()
+        try:
+            record = read_json(project.root / "splits.json")
+        except (OSError, ValueError):
+            return None
+        settings = record.get("settings") if isinstance(record, dict) else None
+        if not isinstance(settings, dict):
+            return None
+        ratio, count, seed = (settings.get(key) for key in ("ratio", "count", "seed"))
+        grouped = settings.get("grouped", True)
+        if (settings.get("mode") not in ("ratio", "count")
+                or type(ratio) not in (int, float) or not 5 <= ratio <= 50
+                or type(count) is not int or count < 1
+                or type(seed) is not int or type(grouped) is not bool):
+            return None
+        return project.split_settings(settings)
 
     def model_classes(self,value):
         """Class names a weight file knows, so the alias box can suggest a mapping."""
@@ -462,6 +490,8 @@ class DesktopController(QtCore.QObject):
 
     def start_training(self,args):
         self.ensure_switchable()
+        if self.validation_active():
+            raise ValueError("模型验证正在运行，请完成或停止验证后再训练。")
         project=self.project()
         model=str(args.get("model", "yolov8n.pt")).strip()
         values={"epochs":(1,10000,100),"batch":(1,512,4),"imgsz":(32,4096,640),"workers":(0,16,0),"patience":(0,10000,50)}
@@ -491,33 +521,34 @@ class DesktopController(QtCore.QObject):
             if not low<=number<=high:
                 raise ValueError(f"训练参数 {key} 必须在 {low}～{high} 之间。")
             options[key]=number
-        # The NMS thresholds are NOT training arguments: ``model.train()`` rejects
-        # unknown keys with "Unsupported training arguments". They are validated here
-        # so a wrong value still gets a clear message, then remembered for the
-        # validation stage, which is the only place they apply.
-        for key,(low,high,default) in {"iou":(0.1,0.95,.7),"conf":(0.01,0.99,.25)}.items():
-            value=args.get(key,default)
+        # Validate the obsolete parameters if an older desktop sends them.
+        # Prediction thresholds are configured on the validation page.
+        for key, (low, high) in {"iou": (0.1, 0.95), "conf": (0.01, 0.99)}.items():
+            if key not in args:
+                continue
             try:
-                number=float(value)
+                number=float(args[key])
             except (TypeError,ValueError):
                 raise ValueError(f"训练参数 {key} 必须是数字。")
             if not low<=number<=high:
                 raise ValueError(f"训练参数 {key} 必须在 {low}～{high} 之间。")
-            self.nms_settings[key]=number
         optimizer=str(args.get("optimizer","SGD")).strip() or "SGD"
         if optimizer not in {"SGD","Adam","AdamW","NAdam","RAdam","RMSProp","auto"}:
             raise ValueError("优化器无效。")
         options["optimizer"]=optimizer
         from anylabeling.services.workflow.training_weights import resolve_training_weight
         initialization=args.get("initialization","pretrained")
-        model=resolve_training_weight(model,project.root,args.get("allow_download",True) is True,initialization)
+        requested_model = Path(model)
+        checked_design = requested_model.is_absolute() and requested_model.suffix.lower() in {".yaml", ".yml"}
+        resolve_mode = "pretrained" if checked_design and initialization == "scratch" else initialization
+        model=resolve_training_weight(model,project.root,args.get("allow_download",True) is True,resolve_mode)
         design_report=None
-        if initialization!="scratch" and Path(model).suffix.lower() in {".yaml", ".yml"}:
+        if Path(model).is_absolute() and Path(model).suffix.lower() in {".yaml", ".yml"}:
             if project.data["task"]!="detect":
                 raise ValueError("设计模型当前仅支持目标检测项目。")
             from anylabeling.services.workflow.model_design.core import checked_configuration
             design_report=checked_configuration(model,project.root,len(project.data["classes"]),options["imgsz"])
-        dataset=project.build_dataset(args)
+        dataset=project.build_dataset(args, require_train_labels=True)
         snapshot=dataset if dataset.is_dir() else dataset.parent
         frozen_images=json.loads((snapshot/"manifest.json").read_text(encoding="utf-8"))["images"]
         dataset_counts={part:sum(image["split"]==part for image in frozen_images) for part in ("train","val","test")}
@@ -542,8 +573,8 @@ class DesktopController(QtCore.QObject):
             if source_snapshot.is_dir():shutil.copytree(source_snapshot,snapshot_dir/"sources")
             options.update(model=str(snapshot_dir/"model.yaml"),exist_ok=True,seed=design_report["design"]["seed"],deterministic=True,pretrained=False)
         payload=project.root/"runs"/(name+".json")
-        write_json(payload,{"version":1,"action":"train","args":options,"paths":{"weights_directory":str(project.root/"models")},"options":{"auto_install_packages":False}})
-        self.training={"status":"starting","logs":[],"run":str(run),"project":str(project.root),"epochs":options["epochs"],"dataset_counts":dataset_counts,"dataset":str(snapshot),"started_at":time.time()}
+        write_json(payload,{"version":1,"action":"train","args":options,"paths":{"weights_directory":str(project.root/"models")},"options":{"auto_install_packages":False,"expected_task":project.data["task"]}})
+        self.training={"status":"starting","logs":[],"run":str(run),"project":str(project.root),"epochs":options["epochs"],"batch":options["batch"],"dataset_counts":dataset_counts,"dataset":str(snapshot),"started_at":time.time()}
         self.job=QtCore.QProcess(self)
         self.job.setProcessChannelMode(QtCore.QProcess.ProcessChannelMode.MergedChannels)
         self.job.setWorkingDirectory(str(project.root/"models"))
@@ -620,56 +651,73 @@ class DesktopController(QtCore.QObject):
             else:
                 self.job.kill()
 
+    def validation_active(self):
+        return self.validation_job is not None and self.validation_job.state() != QtCore.QProcess.ProcessState.NotRunning
+
     def start_validation(self,args):
-        """Evaluate a trained weight on the frozen validation split."""
+        """Evaluate a trained weight on its frozen split or on new media."""
+        from anylabeling.services.workflow.validate import frozen_run, new_run_id
+
         if self.export_job.active():
             raise ValueError("模型转换正在运行，请先完成或停止。")
         if self.job and self.job.state()!=QtCore.QProcess.ProcessState.NotRunning:
             raise ValueError("训练正在运行，请先完成或停止训练再验证。")
-        if self.validation_job and self.validation_job.state()!=QtCore.QProcess.ProcessState.NotRunning:
+        if self.validation_active():
             raise ValueError("已有验证在运行。")
         if self.workflow.process and self.workflow.process.state()!=QtCore.QProcess.ProcessState.NotRunning:
             raise ValueError("预标注正在运行，请先停止再验证。")
+        dialog=self.workflow.view.training_dialog
+        if dialog and (dialog.training_manager.is_training or dialog.export_manager.is_exporting):
+            raise ValueError("高级工具正在训练或导出模型，请先完成或停止后再验证。")
         project=self.project()
         weights=str(args.get("weights","")).strip()
         if not weights:
             raise ValueError("请选择要验证的模型。")
-        cache=Path(os.environ["XAL_WORKBENCH_HOME"])/"pretrained"/weights
         if Path(weights).name==weights:
-            if not cache.is_file():cache=Path(os.environ.get("XAL_PRETRAINED_HOME",str(cache.parent)))/weights
-            weights=str(cache)
-        if not Path(weights).is_file():
+            from anylabeling.services.workflow.training_weights import local_weight
+            weights=local_weight(weights,project.root) or weights
+        weights=Path(weights).resolve()
+        if not weights.is_file():
             raise ValueError(f"找不到权重文件：{weights}")
         device=str(args.get("device","cpu"))
         if device not in {"cpu","0","0,1"}:
             raise ValueError("设备无效。")
-        values={"batch":(1,64,4),"imgsz":(32,4096,640)}
-        options={}
-        for key,(low,high,default) in values.items():
-            value=args.get(key,default)
-            if type(value) is not int or not low<=value<=high:
-                raise ValueError(f"验证参数 {key} 必须为 {low}～{high} 的整数。")
-            options[key]=value
-        confidence=float(args.get("confidence",.25))
-        if not 0<confidence<1:
-            raise ValueError("置信度阈值应在 0 与 1 之间。")
-        # IoU threshold for non-maximum suppression: two boxes overlapping more
-        # than this are treated as the same detection.
-        iou=float(args.get("iou",.7))
-        if not 0.1<=iou<=0.95:
-            raise ValueError("IoU 阈值应在 0.1 与 0.95 之间。")
-        snapshot=self.latest_snapshot(project)
+        batch=args.get("batch",4)
+        if type(batch) is not int or not 1<=batch<=64:
+            raise ValueError("验证参数 batch 必须为 1～64 的整数。")
         source=str(args.get("source","frozen"))
         custom=str(args.get("custom_path","") or "")
-        if source=="frozen" and snapshot is None:
-            raise ValueError("还没有冻结的数据快照。请先在“模型训练”页用已审核数据训练一次，或把验证对象改选为自选文件夹 / 单张图片 / 视频。")
-        if source=="folder" and not Path(custom).is_dir():
+        if source not in {"frozen", "folder", "image", "video"}:
+            raise ValueError("验证对象无效。")
+        if source=="folder" and (not custom or not Path(custom).is_dir()):
             raise ValueError("请选择包含图片的文件夹。")
         if source in {"image","video"} and not Path(custom).is_file():
             raise ValueError("请选择要验证的图片或视频文件。")
+        frozen=frozen_run(project,weights) if source=="frozen" else None
+        if frozen:
+            imgsz,confidence,iou=frozen["imgsz"],frozen["confidence"],frozen["iou"]
+        else:
+            imgsz=args.get("imgsz",640)
+            if type(imgsz) is not int or not 32<=imgsz<=4096:
+                raise ValueError("验证参数 imgsz 必须为 32～4096 的整数。")
+            confidence=float(args.get("confidence",.25))
+            if not 0<confidence<1:
+                raise ValueError("置信度阈值应在 0 与 1 之间。")
+            iou=float(args.get("iou",.7))
+            if not 0.1<=iou<=0.95:
+                raise ValueError("IoU 阈值应在 0.1 与 0.95 之间。")
+        video_step=float(args.get("video_step",1)) if source=="video" else 1.0
+        if not 0<=video_step<=60:
+            raise ValueError("视频截图间隔应在 0 与 60 秒之间。")
+        run_id=new_run_id()
         runner=Path(__file__).resolve().parents[2]/"services"/"workflow"/"validate_worker.py"
-        payload={"root":str(project.root),"weights":weights,"device":device,"batch":options["batch"],"imgsz":options["imgsz"],"confidence":confidence,"iou":iou,"plots":bool(args.get("plots",True)),"source":source,"custom_path":custom,"video_step":float(args.get("video_step",1) or 1)}
-        self.validation={"status":"starting","logs":[],"run":str(project.root/"validation"),"project":str(project.root),"metrics":None,"snapshot":snapshot.name if snapshot else None,"source":source}
+        settings={"imgsz":imgsz,"batch":batch,"confidence":confidence,"iou":iou}
+        payload={"id":run_id,"root":str(project.root),"weights":str(weights),"device":device,
+                 **settings,"plots":bool(args.get("plots",True)),"source":source,"custom_path":custom,"video_step":video_step}
+        self.validation={"id":run_id,"status":"starting","logs":[],"run":str(project.root/"validation"/run_id),
+                         "project":str(project.root),"weights":str(weights),"metrics":None,"source":source,
+                         "snapshot":frozen["snapshot"].name if frozen else None,
+                         "training_run":frozen["training_run"] if frozen else None,**settings}
         self.validation_job=QtCore.QProcess(self)
         self.validation_job.setProcessChannelMode(QtCore.QProcess.ProcessChannelMode.MergedChannels)
         self.validation_job.setWorkingDirectory(str(project.root))
@@ -683,14 +731,7 @@ class DesktopController(QtCore.QObject):
         self.validation_job.errorOccurred.connect(lambda error:self.validation_error(str(self.validation_job.errorString())))
         self.validation_buffer=""
         self.validation_job.start(sys.executable,["-u",str(runner),json.dumps(payload,ensure_ascii=False)])
-        return {"run":self.validation["run"]}
-
-    def latest_snapshot(self,project):
-        root=project.root/"datasets"
-        if not root.is_dir():return None
-        for candidate in sorted((p for p in root.iterdir() if p.is_dir()),reverse=True):
-            if (candidate/"manifest.json").exists():return candidate
-        return None
+        return {"id":run_id,"run":self.validation["run"]}
 
     def read_validation(self):
         if not self.validation_job:return
@@ -708,13 +749,12 @@ class DesktopController(QtCore.QObject):
 
     def validation_finished(self,code,status):
         self.read_validation()
-        if self.validation["status"]!="stopped":
-            self.validation["status"]="completed" if code==0 else "failed"
-        record=self.read_validation_record()
-        if record:self.validation["metrics"]=record.get("metrics")
-        if self.validation["status"]=="completed" and not record:
-            self.validation["status"]="failed"
-            self.validation["logs"].append("验证进程结束，但没有找到结果文件。")
+        if self.validation["status"] not in {"stopped", "failed"}:
+            record=self.read_validation_record() if code==0 else None
+            self.validation["status"]="completed" if record else "failed"
+            self.validation["metrics"]=record["metrics"] if record else None
+            if code==0 and not record:
+                self.validation["logs"].append("验证进程结束，但没有找到本次任务的结果文件。")
         log_path=Path(self.validation["run"])/"validation.log"
         try:
             log_path.parent.mkdir(parents=True,exist_ok=True)
@@ -724,22 +764,25 @@ class DesktopController(QtCore.QObject):
         self.bridge.publish_state()
 
     def validation_error(self,message):
-        self.validation.update(status="failed")
-        self.validation["logs"].append(message)
-        self.bridge.publish_state()
+        if self.validation["status"] != "stopped":
+            self.validation.update(status="failed", metrics=None)
+            self.validation["logs"].append(message)
+            self.bridge.publish_state()
 
     def read_validation_record(self):
-        directory=Path(self.validation["run"])
-        if not directory.is_dir():return None
-        candidates=sorted(directory.glob("*/metrics.json"),reverse=True)
-        if not candidates:return None
         try:
-            return json.loads(candidates[0].read_text(encoding="utf-8"))
+            record=json.loads((Path(self.validation["run"]) / "metrics.json").read_text(encoding="utf-8"))
+            if (isinstance(record, dict) and record.get("id") == self.validation.get("id")
+                    and record.get("weights") == self.validation.get("weights")
+                    and record.get("snapshot") == self.validation.get("snapshot")
+                    and isinstance(record.get("metrics"), dict)):
+                return record
         except (OSError,ValueError):
-            return None
+            pass
+        return None
 
     def stop_validation(self):
-        if self.validation_job and self.validation_job.state()!=QtCore.QProcess.ProcessState.NotRunning:
+        if self.validation_active():
             self.validation["status"]="stopped"
             if os.name=="nt":
                 import subprocess

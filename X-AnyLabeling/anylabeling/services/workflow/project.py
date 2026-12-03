@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -17,14 +18,55 @@ TASKS = {"detect": "目标检测", "segment": "实例分割", "pose": "姿态估
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 
-def read_json(path):
+if os.name == "nt":
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    _create_file = _kernel.CreateFileW
+    _create_file.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    )
+    _create_file.restype = wintypes.HANDLE
+    _close_handle = _kernel.CloseHandle
+    _close_handle.argtypes = (wintypes.HANDLE,)
+    _close_handle.restype = wintypes.BOOL
+
+    def _open_json_shared(path, flags):
+        # R/W/delete sharing allows an atomic replacement while readers still
+        # hold the previous, complete file version.
+        handle = _create_file(os.fsdecode(path), 0x80000000, 0x07, None, 3, 0x80, None)
+        if handle == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return msvcrt.open_osfhandle(handle, flags | os.O_BINARY)
+        except BaseException:
+            _close_handle(handle)
+            raise
+else:
+    _open_json_shared = None
+
+
+def _read_json_bytes(path):
     for attempt in range(9):
         try:
-            return json.loads(Path(path).read_text(encoding="utf-8"))
+            with open(path, "rb", opener=_open_json_shared) as stream:
+                return stream.read()
         except PermissionError:
             if attempt == 8:
                 raise
             time.sleep(min(.01 * 2 ** attempt, .16))
+
+
+def read_json(path):
+    return json.loads(_read_json_bytes(path).decode("utf-8"))
+
+
+def read_json_with_digest(path):
+    contents = _read_json_bytes(path)
+    return json.loads(contents.decode("utf-8")), hashlib.sha256(contents).hexdigest()
 
 
 def write_json(path, data):
@@ -57,6 +99,27 @@ def digest(path):
         return None
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def display_image_size(image):
+    """Dimensions in the displayed image coordinates, including EXIF orientation."""
+    width, height = image.size
+    # Pillow otherwise decodes an ordinary PNG merely to look for EXIF, even
+    # when none was present in the image header.
+    if image.format == "PNG" and "exif" not in image.info:
+        return width, height
+    if image.getexif().get(274) in {5, 6, 7, 8}:
+        return height, width
+    return width, height
+
+
+def imported_annotation(data, name, size):
+    """External sidecars need review in the receiving project's coordinate space."""
+    if not isinstance(data, dict):
+        raise ValueError(f"{name}：标注必须是 JSON 对象。")
+    width, height = size
+    return {**data, "imagePath": "../images/" + name, "imageData": None,
+            "imageWidth": width, "imageHeight": height, "checked": False}
 
 
 def validate_template(template):
@@ -124,14 +187,19 @@ class Project:
                 target = root / "images" / image.name
                 if target.exists() or (root / "annotations" / (image.stem + ".json")).exists():
                     raise ValueError("目标目录已有同名数据，请选择新的空项目目录。")
-            imported = {image: read_json(image.with_suffix(".json")) for image in files if image.with_suffix(".json").exists()}
+            from PIL import Image
+            imported = {}
+            for image in files:
+                sidecar = image.with_suffix(".json")
+                with Image.open(image) as source_image:
+                    size = display_image_size(source_image)
+                    source_image.verify()
+                if sidecar.exists():
+                    imported[image] = imported_annotation(read_json(sidecar), image.name, size)
             for image in files:
                 shutil.copy2(image, root / "images" / image.name)
-                label = image.with_suffix(".json")
                 if image in imported:
-                    annotation = imported[image]
-                    annotation["imagePath"] = "../images/" + image.name
-                    write_json(root / "annotations" / label.name, annotation)
+                    write_json(root / "annotations" / image.with_suffix(".json").name, imported[image])
         write_json(root / "project.json", {"version": 1, "name": name, "task": task, "classes": classes, "template": template, "split_seed": 42})
         instance = cls(root)
         instance.save()
@@ -252,7 +320,7 @@ class Project:
         from .dataset_split import create_plan
         return create_plan(self, options)["preview"]
 
-    def build_dataset(self, options=None):
+    def build_dataset(self, options=None, *, require_train_labels=False):
         """Freeze reviewed data using individual images or source/duplicate groups.
 
         Existing assignments remain fixed unless split settings change. Conflicts
@@ -261,11 +329,13 @@ class Project:
         """
         from anylabeling.views.labeling.label_converter import LabelConverter
         from .dataset_split import create_plan
-        from .snapshot_store import publish_image
+        from .snapshot_store import publish_training_image
         plan = create_plan(self, options)
         preview = plan["preview"]
         if not preview["ready"]:
             raise ValueError(preview["reason"])
+        if require_train_labels and not preview["training_ready"]:
+            raise ValueError(preview["training_reason"])
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:6]
         target = self.root / "datasets" / stamp
         target.mkdir(parents=True)
@@ -282,7 +352,7 @@ class Project:
                 part = plan["assignments"][record["split_key"]]
                 data = record["annotation"]
                 if task == "classify":
-                    names = [c for c, enabled in data.get("flags", {}).items() if enabled and c in self.data["classes"]]
+                    names = [c for c, enabled in data.get("flags", {}).items() if enabled is True and c in self.data["classes"]]
                     if len(names) != 1:
                         raise ValueError(f"{image.name}：分类任务必须选择一个类别。")
                     destination = target / part / names[0] / image.name
@@ -291,22 +361,22 @@ class Project:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 # Snapshots share one content-addressed object instead of
                 # storing another full copy of every reviewed JPEG.
-                publish_image(self.root, image, destination, content_hash)
+                frozen_hash = publish_training_image(self.root, image, destination, content_hash)
                 archived = target / "annotations" / label.name
                 archived.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(label, archived)
                 # Validate copied bytes against the plan, catching edits made
                 # between preview/planning and snapshot creation.
-                if digest(destination) != content_hash or digest(archived) != record["label_sha256"]:
+                if digest(destination) != frozen_hash or digest(archived) != record["label_sha256"]:
                     raise ValueError(f"{name}：图片或标注在划分期间发生变化，请重新生成数据集。")
                 out = None
                 if task != "classify":
                     out = target / "labels" / part / (image.stem + ".txt")
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    self.validate_annotation(data, image.name)
                     self.prepare_yolo_annotations(archived, out, task, image.name, converter)
                 group = group_by_image[name]
-                manifest.append({"image": image.name, "image_sha256": content_hash,
+                manifest.append({"image": image.name, "image_sha256": frozen_hash,
+                                 "source_image_sha256": content_hash,
                                  "label_sha256": record["label_sha256"],
                                  "archived_label_sha256": digest(archived),
                                  "exported_label_sha256": digest(out) if out else None,
@@ -372,7 +442,13 @@ class Project:
             finally:
                 temporary.unlink(missing_ok=True)
             return
-        converter.custom_to_yolo(str(label), str(target), {"detect": "hbb", "segment": "seg", "pose": "pose", "obb": "obb"}[task])
+        mode = {"detect": "hbb", "segment": "seg", "pose": "pose", "obb": "obb"}[task]
+        if task == "obb":
+            # Validation already rejects out-of-bounds boxes. Preserve valid boxes
+            # with tiny floating point roundoff at an image edge.
+            converter.custom_to_yolo(str(label), str(target), mode, obb_boundary_policy="keep")
+        else:
+            converter.custom_to_yolo(str(label), str(target), mode)
 
     @staticmethod
     def circle_radii(points):
@@ -409,10 +485,12 @@ class Project:
     # Shapes may hang a little past the image edge: a rotated box sweeps wider
     # than its upright self, and refusing that made rotation feel stuck.
     POINT_MARGIN = 1.0
+    EDGE_ROUNDOFF = 1e-6
 
     def validate_annotation(self, data, filename="图片"):
         width, height = data.get("imageWidth", 0), data.get("imageHeight", 0)
-        if width <= 0 or height <= 0:
+        if any(type(size) not in (int, float) or not math.isfinite(size) or size <= 0
+               for size in (width, height)):
             raise ValueError(f"{filename}：图片尺寸无效。")
         limit_x, limit_y = width + self.POINT_MARGIN, height + self.POINT_MARGIN
         task = self.data["task"]
@@ -426,14 +504,26 @@ class Project:
             "classify": set(),
         }[task]
         groups = {}
-        for shape in data.get("shapes", []):
+        shapes = data.get("shapes", [])
+        if not isinstance(shapes, list) or any(not isinstance(shape, dict) for shape in shapes):
+            raise ValueError(f"{filename}：标注图形必须为对象列表。")
+        if task == "classify":
+            flags = data.get("flags", {})
+            chosen = [name for name, enabled in flags.items() if enabled is True] if isinstance(flags, dict) else []
+            if len(chosen) != 1 or chosen[0] not in self.data["classes"]:
+                raise ValueError(f"{filename}：分类任务必须选择一个有效类别。")
+        for shape in shapes:
             kind, name = shape.get("shape_type"), shape.get("label")
-            if kind not in allowed:
+            if not isinstance(kind, str) or kind not in allowed:
                 raise ValueError(f"{filename}：当前任务不能使用图形 {kind}，请改用{self.task_shapes()}。")
             names = self.data["template"]["points"] if task == "pose" and kind == "point" else self.data["classes"]
             if name not in names:
                 raise ValueError(f"{filename}：未知标签 {name}。")
             points = shape.get("points", [])
+            if not isinstance(points, (list, tuple)) or any(not isinstance(point, (list, tuple)) or len(point) != 2
+                   or any(type(value) not in (int, float) or not math.isfinite(value) for value in point)
+                   for point in points):
+                raise ValueError(f"{filename}：标注包含无效坐标。")
             # A round mark is [centre, [rx, ry]] (or the older [centre, edge]), so
             # its radii are kept in their own field and the generic coordinate check
             # only applies to the centre and to the other shapes.
@@ -441,7 +531,12 @@ class Project:
                 centre = points[0] if points else None
                 if not centre or len(centre) != 2 or not 0 <= centre[0] <= limit_x or not 0 <= centre[1] <= limit_y:
                     raise ValueError(f"{filename}：坐标为空或超出图片。")
-            elif not points or any(len(p) != 2 or not 0 <= p[0] <= limit_x or not 0 <= p[1] <= limit_y for p in points):
+            elif task == "obb":
+                boundary = self.EDGE_ROUNDOFF
+                if any(not -boundary <= x <= width + boundary or not -boundary <= y <= height + boundary
+                       for x, y in points):
+                    raise ValueError(f"{filename}：旋转框顶点超出图片，请将旋转框移回图片内。")
+            elif not points or any(not 0 <= x <= limit_x or not 0 <= y <= limit_y for x, y in points):
                 raise ValueError(f"{filename}：坐标为空或超出图片。")
             size_ok = {"point": len(points) == 1, "rectangle": len(points) == 4, "rotation": len(points) == 4,
                        "circle": len(points) in (2, 3), "polygon": len(points) >= 3}.get(kind, False)
@@ -457,9 +552,15 @@ class Project:
             elif kind != "point" and (max(p[0] for p in points) <= min(p[0] for p in points) or max(p[1] for p in points) <= min(p[1] for p in points)):
                 raise ValueError(f"{filename}：图形面积为零。")
             if task == "pose":
-                gid = shape.get("group_id")
-                if gid is None:
+                raw_id = shape.get("group_id")
+                if raw_id is None:
                     raise ValueError(f"{filename}：姿态实例缺少分组。")
+                try:
+                    if type(raw_id) not in (int, str, float) or isinstance(raw_id, float) and not raw_id.is_integer():
+                        raise ValueError(raw_id)
+                    gid = int(raw_id)
+                except (TypeError, ValueError, OverflowError):
+                    raise ValueError(f"{filename}：姿态实例分组编号必须为整数。") from None
                 group = groups.setdefault(gid, [])
                 if any(s["label"] == name and s["shape_type"] == kind for s in group):
                     raise ValueError(f"{filename}：实例中存在重复骨点或目标框。")

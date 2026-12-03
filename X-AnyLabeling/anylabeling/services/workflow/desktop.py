@@ -5,7 +5,7 @@ import math
 import shutil
 import uuid
 
-from .project import Project, read_json, write_json, digest
+from .project import Project, display_image_size, read_json, write_json, digest
 from .presets import preset
 
 
@@ -55,6 +55,20 @@ def remove_images(project, args):
     return {"count": len(removed), "names": removed, "failed": failed, "purged":purge}
 
 
+def read_candidate(project, candidate):
+    try:
+        proposal = read_json(candidate)
+    except FileNotFoundError:
+        return None
+    if project.data["task"] == "classify":
+        annotation = proposal.get("annotation") if isinstance(proposal, dict) else None
+        flags = annotation.get("flags") if isinstance(annotation, dict) else None
+        chosen = [name for name, enabled in flags.items() if enabled is True] if isinstance(flags, dict) else []
+        if len(chosen) != 1 or chosen[0] not in project.data["classes"]:
+            return None
+    return proposal
+
+
 def load_annotation(project, name):
     from .video_workspace import resolve_store
     project=resolve_store(project,name)
@@ -62,18 +76,19 @@ def load_annotation(project, name):
     label = project.annotation(path)
     candidate = project.root / "proposals" / "latest" / (path.stem + ".json")
     return {"annotation":read_json(label) if label.exists() else None,
-            "base_hash":digest(label), "proposal":read_json(candidate) if candidate.exists() else None}
+            "base_hash":digest(label), "proposal":read_candidate(project, candidate)}
 
 
 def accept_candidate(project, name):
     path = image_path(project, name)
     candidate = project.root / "proposals" / "latest" / (path.stem + ".json")
     accepted = candidate.with_suffix(".accepted.json")
-    if not candidate.is_file():
+    proposal = read_candidate(project, candidate)
+    if proposal is None:
         if accepted.is_file() and project.annotation(path).is_file():
             return load_annotation(project, name)
         raise ValueError("此图片的 AI 候选已不存在，请重新生成候选后再接纳。")
-    project.accept_proposal(path, read_json(candidate))
+    project.accept_proposal(path, proposal)
     candidate.replace(accepted)
     return load_annotation(project, name)
 
@@ -87,7 +102,7 @@ def save_annotation(project, name, annotation, base_hash, checked=False, automat
         raise ValueError("标注已被其他窗口修改，请重新加载此图片后再编辑。当前编辑内容仍保留在画布中。")
     from PIL import Image
     with Image.open(path) as image:
-        width,height = image.size
+        width,height = display_image_size(image)
     data = copy.deepcopy(annotation)
     if project.data.get("video_workspace"):
         checked=False

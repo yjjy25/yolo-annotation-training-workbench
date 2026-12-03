@@ -380,6 +380,11 @@ def run_train(payload: dict) -> None:
             model = load_training_model(source)
         else:
             model = YOLO(source)
+        expected_task = payload["options"].get("expected_task")
+        if expected_task and model.task != expected_task:
+            raise ValueError(
+                f"初始权重任务为 {model.task}，当前项目任务为 {expected_task}。请选择同类任务的模型。"
+            )
         emit("training_started", total_epochs=train_args.get("epochs", 100))
         attach_training_progress(model)
         train_args["verbose"] = False
@@ -539,7 +544,7 @@ def load_payload(payload_path: str) -> dict:
         "train": {
             "args": set(payload["args"]),
             "paths": {"data_directory", "weights_directory"},
-            "options": {"auto_install_packages"},
+            "options": {"auto_install_packages", "expected_task"},
         },
         "export": {
             "args": {"format"},
@@ -562,6 +567,11 @@ def load_payload(payload_path: str) -> dict:
     auto_install = payload["options"].get("auto_install_packages")
     if auto_install is not None and not isinstance(auto_install, bool):
         raise ValueError("auto_install_packages must be a boolean")
+    expected_task = payload["options"].get("expected_task")
+    if expected_task is not None and expected_task not in (
+        "detect", "segment", "pose", "obb", "classify"
+    ):
+        raise ValueError("Unsupported expected training task")
     return payload
 
 

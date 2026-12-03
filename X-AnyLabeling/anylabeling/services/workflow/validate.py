@@ -1,32 +1,114 @@
-"""Standalone model validation: reuse the frozen split, report metrics and plots.
-
-Training already writes a fixed split into ``splits.json`` and archives an
-evaluation snapshot under ``datasets/<stamp>``. Validation re-reads that snapshot
-so results stay comparable between runs, and never touches the working
-annotations.
-"""
+"""Evaluate a checkpoint on its frozen validation split or on new media."""
 from __future__ import annotations
 
 import json
 import traceback
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import uuid
 import yaml
 
-from .project import IMAGE_EXTENSIONS, Project, read_json, write_json
+from .project import IMAGE_EXTENSIONS, Project, digest, read_json, write_json
 
 
-def _latest_dataset(project):
-    """Newest frozen dataset snapshot that still exists on disk."""
-    root = project.root / "datasets"
-    if not root.is_dir():
+def new_run_id():
+    return datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:8]
+
+
+def _snapshot_id(data, classify):
+    if not isinstance(data, str) or not data.strip():
         return None
-    candidates = sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name)
-    for candidate in reversed(candidates):
-        if (project.root / "datasets" / candidate.name / "manifest.json").exists():
-            return candidate
-    return None
+    path = PurePosixPath(data.replace("\\", "/"))
+    if not classify:
+        if path.name != "data.yaml":
+            return None
+        path = path.parent
+    if path.parent.name != "datasets" or path.name in {"", ".", ".."}:
+        return None
+    return path.name
+
+
+def frozen_run(project, weights):
+    """Resolve the selected checkpoint's snapshot and effective validation options."""
+    weights = Path(weights).resolve()
+    runs = (project.root / "runs").resolve()
+    run = weights.parent.parent
+    if weights.parent.name != "weights" or run.parent != runs:
+        raise ValueError("冻结验证需要选择本项目训练任务中的权重。外部权重可用于图片、文件夹或视频预测。")
+
+    args_path = run / "args.yaml"
+    request_path = runs / f"{run.name}.json"
+    configs = []
+    try:
+        if args_path.is_file():
+            configs.append(yaml.safe_load(args_path.read_text(encoding="utf-8")))
+        if request_path.is_file():
+            request = read_json(request_path)
+            if request.get("action") == "train":
+                configs.append(request["args"])
+        if not configs or any(not isinstance(config, dict) for config in configs):
+            raise ValueError("训练参数不完整")
+        task = project.data["task"]
+        names = {_snapshot_id(config.get("data"), task == "classify") for config in configs}
+        if len(names) != 1 or None in names:
+            raise ValueError("训练记录的数据快照缺失或彼此不一致")
+        datasets = (project.root / "datasets").resolve()
+        snapshot = (datasets / names.pop()).resolve()
+        if snapshot.parent != datasets or not (snapshot / "manifest.json").is_file():
+            raise ValueError("训练快照已移动、删除或不完整")
+        manifest = read_json(snapshot / "manifest.json")
+        if manifest["project"]["task"] != task:
+            raise ValueError("快照任务与项目不一致")
+        if not any(image.get("split") == "val" for image in manifest["images"]):
+            raise ValueError("训练快照中没有验证图片")
+        if task == "classify":
+            if not (snapshot / "train").is_dir() or not (snapshot / "val").is_dir():
+                raise ValueError("快照缺少分类训练或验证目录")
+            classes = sorted(path.name for path in (snapshot / "train").iterdir() if path.is_dir())
+        else:
+            if not (snapshot / "images" / "val").is_dir():
+                raise ValueError("快照缺少验证图片目录")
+            config = yaml.safe_load((snapshot / "data.yaml").read_text(encoding="utf-8"))
+            classes = _ordered_classes(config["names"])
+            if classes != manifest["project"]["classes"]:
+                raise ValueError("快照配置中的类别编号与清单不一致")
+        if not classes:
+            raise ValueError("快照中没有有效类别")
+
+        # args.yaml reflects the values used by the trainer. The saved request
+        # fills fields missing from a legacy args.yaml or an interrupted run.
+        options = {}
+        for config in reversed(configs):
+            options.update(config)
+        imgsz = options.get("imgsz", 640)
+        if isinstance(imgsz, (list, tuple)):
+            imgsz = max(imgsz)
+        if type(imgsz) is not int or imgsz <= 0:
+            raise ValueError("训练图片尺寸无效")
+        confidence = options.get("conf")
+        if confidence is None:
+            confidence = 0.01 if task == "obb" else 0.001
+        confidence = float(confidence)
+        iou = float(options.get("iou", 0.7))
+        if not 0 <= confidence <= 1 or not 0 <= iou <= 1:
+            raise ValueError("训练验证阈值无效")
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, yaml.YAMLError) as error:
+        raise ValueError(f"无法确定所选权重的训练快照：{error}。请恢复对应训练记录和快照，或改用图片、文件夹或视频预测。") from error
+
+    return {"snapshot": snapshot, "training_run": run.name, "classes": classes,
+            "imgsz": imgsz, "confidence": confidence, "iou": iou}
+
+
+def _ordered_classes(names):
+    if isinstance(names, dict):
+        indices = {int(key): value for key, value in names.items()}
+        if len(indices) != len(names) or set(indices) != set(range(len(indices))):
+            raise ValueError("类别编号无效")
+        names = [indices[i] for i in range(len(indices))]
+    if not isinstance(names, (list, tuple)) or not names or any(not isinstance(name, str) for name in names):
+        raise ValueError("类别编号无效")
+    return list(names)
 
 
 def _tidy(value):
@@ -50,7 +132,7 @@ def _tidy(value):
     return value
 
 
-def resolve_source(project, source, custom_path=None):
+def resolve_source(project, source, custom_path=None, *, snapshot=None):
     """What validation should run on.
 
     - ``frozen``: the split frozen during training (same numbers as training).
@@ -60,13 +142,12 @@ def resolve_source(project, source, custom_path=None):
     """
     source = (source or "frozen").strip()
     if source == "frozen":
-        snapshot = _latest_dataset(project)
         if snapshot is None:
-            raise ValueError("还没有可用于验证的数据快照。请先在“模型训练”页用已审核数据训练一次，或改选“自选文件夹 / 单张图片 / 视频”。")
+            raise ValueError("请提供所选权重的训练快照。")
         return {"kind": "dataset", "value": snapshot, "label": "训练时冻结的验证集", "frozen": True}
     if source == "folder":
         folder = Path(custom_path or "")
-        if not folder.is_dir():
+        if not custom_path or not folder.is_dir():
             raise ValueError("请选择包含图片的文件夹。")
         images = [p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
         if not images:
@@ -297,7 +378,7 @@ def history(project):
 
 
 def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=True,
-        source="frozen", custom_path=None, video_step=1.0, iou=0.7):
+        source="frozen", custom_path=None, video_step=1.0, iou=0.7, *, run_id=None):
     """Validate ``weights`` on the frozen split, a folder, one image or a video.
 
     The frozen split reuses the training snapshot so numbers stay comparable.
@@ -308,18 +389,28 @@ def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=
 
     project = Project(root)
     task = project.data["task"]
-    weights_path = Path(weights)
+    weights_path = Path(weights).resolve()
     if not weights_path.is_file():
         raise ValueError(f"找不到权重文件：{weights}")
-    target = resolve_source(project, source, custom_path)
+    source = (source or "frozen").strip()
+    frozen = frozen_run(project, weights_path) if source == "frozen" else None
+    target = resolve_source(project, source, custom_path, snapshot=frozen["snapshot"] if frozen else None)
+    if frozen:
+        imgsz, confidence, iou = frozen["imgsz"], frozen["confidence"], frozen["iou"]
 
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:8]
+    stamp = run_id or new_run_id()
+    if not re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{8}", stamp):
+        raise ValueError("验证任务编号无效。")
     output = project.root / "validation" / stamp
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=False)
 
+    weights_sha256 = digest(weights_path)
     model = YOLO(str(weights_path))
     if model.task != task:
         raise ValueError(f"模型任务为 {model.task}，项目任务为 {task}，无法用于本次验证。")
+    classes = _ordered_classes(model.names)
+    if frozen and classes != frozen["classes"]:
+        raise ValueError(f"模型类别编号与冻结快照不一致。模型：{classes}，快照：{frozen['classes']}。")
     print(f"验证对象：{target['label']}", flush=True)
 
     metrics = {}
@@ -330,7 +421,8 @@ def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=
         if task != "classify":
             # A project may have moved to another drive or computer since training.
             config = yaml.safe_load((snapshot / "data.yaml").read_text(encoding="utf-8"))
-            config["path"] = snapshot.as_posix()
+            config.update(path=snapshot.as_posix(), train="images/train", val="images/val")
+            config.pop("download", None)
             relocated = output / "data.yaml"
             relocated.write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8")
             data_arg = str(relocated)
@@ -349,7 +441,6 @@ def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=
             verbose=True,
         )
         metrics = summarize(results, task)
-        plot_dirs = [Path(getattr(results, "save_dir", output)), output, weights_path.parent, weights_path.parent.parent]
     else:
         source_path = target["value"]
         video = target["kind"] == "video"
@@ -357,6 +448,7 @@ def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=
             stream=True,
             source=str(source_path),
             device=device,
+            batch=int(batch),
             imgsz=int(imgsz),
             conf=float(confidence),
             iou=float(iou),
@@ -381,32 +473,31 @@ def run(root, weights, device="cpu", batch=4, imgsz=640, confidence=0.25, plots=
                 row["frame"] = index
         for name, number in sorted(summary["by_class"].items(), key=lambda item: -item[1]):
             metrics[f"检出·{name}"] = number
-        plot_dirs = [output] if video else [output, output / "frames", weights_path.parent]
         if summary["images"]:
             empty = sum(1 for row in summary["per_image"] if row["objects"] == 0)
             metrics["无检出图片数"] = empty
         write_json(output / "predictions.json", summary)
 
-    plots_found, plots_dir = [], plot_dirs[0]
-    for directory in plot_dirs:
-        plots_found = collect_plots(directory)
-        if plots_found:
-            plots_dir = directory
-            break
     record = {
+        "id": stamp,
         "at": datetime.now().isoformat(timespec="seconds"),
         "weights": str(weights_path),
+        "weights_sha256": weights_sha256,
         "device": device,
-        # Recorded so two runs with different thresholds stay comparable.
+        "batch": int(batch),
+        "imgsz": int(imgsz),
         "confidence": float(confidence),
         "iou": float(iou),
         "source": target["kind"],
         "source_label": target["label"],
         "source_path": str(target["value"]),
         "frozen": target["frozen"],
+        "snapshot": frozen["snapshot"].name if frozen else None,
+        "training_run": frozen["training_run"] if frozen else None,
+        "classes": classes,
         "metrics": metrics,
-        "plots_directory": str(plots_dir),
-        "plots": plots_found,
+        "plots_directory": str(output),
+        "plots": collect_plots(output) if plots else [],
         "video": "predictions.webm" if target["kind"] == "video" else None,
         "video_audio": False,
     }

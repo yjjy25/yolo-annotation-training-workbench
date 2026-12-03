@@ -1,5 +1,7 @@
 from pathlib import Path
 import json
+import stat
+from types import SimpleNamespace
 import pytest
 from anylabeling.services.workflow.model_export import options, run, quantize_unicode, inspect_weights
 from anylabeling.services.workflow.model_export import maixcam_family, check_maixcam, maixcam_anchors
@@ -50,6 +52,97 @@ def test_calibration_limit_and_subdirectories(tmp_path):
         (folder / name).touch()
     config = options(payload(tmp_path, precision='int8', calibration=str(tmp_path), calibration_limit=1))
     assert config['calibration'] == [str(folder / 'a.jpg')]
+
+
+def test_calibration_limit_samples_across_sorted_paths(tmp_path):
+    folder = tmp_path / 'calibration'
+    for group in ['a', 'b', 'c']:
+        (folder / group).mkdir(parents=True)
+        for index in range(3):
+            (folder / group / f'{index}.jpg').touch()
+    config = options(payload(tmp_path, precision='int8', calibration=str(folder), calibration_limit=3))
+    assert [Path(path).relative_to(folder).as_posix() for path in config['calibration']] == ['a/0.jpg', 'b/1.jpg', 'c/2.jpg']
+
+
+def _export_model(monkeypatch, stride=32):
+    import numpy as np
+    import onnx
+    import ultralytics
+
+    class Model:
+        task = 'detect'
+        names = {0: 'object'}
+        model = SimpleNamespace(stride=np.array([stride]), yaml={'channels': 3})
+
+        def __init__(self, weights):
+            self.source = Path(weights)
+
+        def export(self, **kwargs):
+            assert self.source.stat().st_mode & stat.S_IWRITE
+            assert kwargs['imgsz'] % stride == 0
+            size = kwargs['imgsz']
+            shape = [1, 3, size, size]
+            image = onnx.helper.make_tensor_value_info('input', onnx.TensorProto.FLOAT, shape)
+            output = onnx.helper.make_tensor_value_info('output', onnx.TensorProto.FLOAT, shape)
+            filt = onnx.numpy_helper.from_array(np.ones([3, 3, 1, 1], dtype=np.float32), 'weights')
+            conv = onnx.helper.make_node('Conv', ['input', 'weights'], ['output'], name='conv')
+            graph = onnx.helper.make_graph([conv], 'test', [image], [output], [filt])
+            model = onnx.helper.make_model(graph, ir_version=8, opset_imports=[onnx.helper.make_opsetid('', 17)])
+            destination = self.source.with_suffix('.onnx')
+            onnx.save(model, str(destination))
+            return destination
+
+    monkeypatch.setattr(ultralytics, 'YOLO', Model)
+
+
+def test_export_rejects_dimension_that_ultralytics_would_round(tmp_path, monkeypatch):
+    _export_model(monkeypatch, stride=64)
+    args = payload(tmp_path, imgsz=96, precision='fp16')
+    with pytest.raises(ValueError, match='64 的倍数'):
+        run(tmp_path, args)
+    record_path, = (tmp_path / 'exports').glob('*/export.json')
+    assert json.loads(record_path.read_text(encoding='utf-8'))['status'] == 'failed'
+    assert list(record_path.parent.iterdir()) == [record_path]
+
+
+@pytest.mark.parametrize('precision', ['fp32', 'fp16', 'int8'])
+def test_export_records_verified_io_and_handles_readonly_copy(tmp_path, monkeypatch, precision):
+    from PIL import Image
+
+    _export_model(monkeypatch)
+    folder = tmp_path / '中文校准图'
+    folder.mkdir()
+    Image.new('RGB', (42, 35), 'green').save(folder / '校准.png')
+    args = payload(tmp_path, imgsz=64, precision=precision, calibration=str(folder))
+    source = Path(args['weights'])
+    source.chmod(stat.S_IREAD)
+    try:
+        record = run(tmp_path, args)
+        assert not source.stat().st_mode & stat.S_IWRITE
+    finally:
+        source.chmod(stat.S_IREAD | stat.S_IWRITE)
+    assert source.read_bytes() == b'original weights'
+    assert record['status'] == 'completed'
+    assert record['input_shape'] == [1, 3, 64, 64]
+    assert record['onnx_io']['inputs'] == [{'name': 'input', 'dtype': 'FLOAT', 'shape': [1, 3, 64, 64]}]
+    assert record['output_shapes'] == [[1, 3, 64, 64]]
+    assert record['runtime_check']['status'] == 'passed'
+    assert {path.name for path in Path(record['run']).iterdir()} == {'export.json', f'model-{precision}.onnx'}
+
+
+def test_export_process_keeps_utf8_characters_across_chunks(tmp_path):
+    from anylabeling.views.workflow.export_job import ExportJob
+
+    result = {'output': str(tmp_path / '模型.onnx'), 'run': str(tmp_path), 'bytes': 20}
+    line = ('EXPORT_RESULT:' + json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8')
+    split = line.index('模'.encode('utf-8')) + 1
+    chunks = iter([line[:split], line[split:]])
+    process = SimpleNamespace(readAllStandardOutput=lambda: next(chunks))
+    job = SimpleNamespace(buffer=b'', info={'status': 'starting', 'logs': []}, process=process)
+    ExportJob.read(job)
+    ExportJob.read(job)
+    assert job.info['output'] == result['output']
+    assert not job.info['logs']
 
 
 def test_failure_preserves_original_and_records_failure(tmp_path, monkeypatch):

@@ -68,7 +68,7 @@
   }
   setProject(project){
    const changedProject=this.project?.root!==project?.root;
-   if(changedProject){this.imageCache?.clear();this.loadToken++;this.requestedName=null;this.loadingName=null;this.name=null;this.data=null;this.image=null;this.dirty=false;this.pending=[];this.pose=null;this.history=[];this.future=[];this.selected=-1;}
+   if(changedProject){this.interruptLoad?.();this.cancelImageLoads();this.imageCache?.clear();this.loadToken++;this.requestedName=null;this.loadingName=null;this.name=null;this.data=null;this.image=null;this.dirty=false;this.pending=[];this.pose=null;this.history=[];this.future=[];this.selected=-1;}
    this.project=project;if(changedProject){this.nextOccluded=false;this.restorePreferences();}
    const choices=$('#active-class');if([...choices.options].map(o=>o.value).join('\n')!==(project?.classes||[]).join('\n')){choices.replaceChildren();for(const c of project?.classes||[])choices.add(new Option(c,c));}
    if(!project?.classes.includes(this.activeClass))this.activeClass=project?.classes[0]||'';choices.value=this.activeClass;
@@ -128,7 +128,13 @@
    if(this.project.task==='classify')this.classify();else{this.hint();this.render();}
   }
   open(name){
+   if(this.opening&&this.requestedName===name)return this.opening;
+   // A sustained burst shares a short quiet period. Cancelled 4K decodes
+   // can still use CPU briefly, so avoid starting one for each intermediate image.
+   this.loadAfter=this.opening?Date.now()+24:0;
    this.requestedName=name;this.loadToken++;
+   this.cancelImageLoads(name);
+   this.interruptLoad?.();
    if(this.opening)return this.opening;
    let operation;
    operation=Promise.resolve().then(async()=>{
@@ -137,43 +143,76 @@
      this.loadingName=target;this.status();
      try{
       await this.settleEdits();
+      const delay=this.loadAfter-Date.now();
+      if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
       if(token!==this.loadToken)continue;
       if(root!==this.project?.root)return false;
       if(this.name===target&&this.image){this.requestedName=null;return true;}
-      const label=await this.callbacks.rpc('load_annotation',{name:target});
+      // Keep painting the current document while the target's metadata
+      // and pixels load. A new request can overtake a slow decode.
+      const interrupted=new Promise(resolve=>{this.interruptLoad=()=>resolve(null);});
+      const loaded=await Promise.race([interrupted,Promise.all([
+       this.callbacks.rpc('load_annotation',{name:target,project_root:root}),this.prefetchImage(target)
+      ])]);
       if(token!==this.loadToken)continue;
+      const [label,image]=loaded;
       if(!label)throw new Error('无法读取图片标注，请刷新列表后重试。');
-      const image=await this.prefetchImage(target);
-      if(token!==this.loadToken)continue;
       // Edits made on the still-visible old image are saved before committing the replacement.
       await this.settleEdits();
       if(token!==this.loadToken)continue;
       if(root!==this.project?.root)return false;
       this.name=target;this.image=image;this.data=clone(label.annotation||{shapes:[],flags:{}});this.data.shapes??=[];this.data.flags??={};
       this.nextOccluded=false;this.baseHash=label.base_hash;this.proposal=label.proposal;this.selected=-1;this.dirty=false;this.pending=[];this.pose=null;this.history=[];this.future=[];
-      this.selectedMany=[];this.setMode(this.preferences?.mode||'draw',false);
+      this.selectedMany=[];this.setMode(this.preferences?.mode||'draw',false,false);
       $('#image-name').textContent=target;$('#canvas-empty').hidden=true;
       if(this.project.task==='classify'){const c=this.project.classes.find(c=>this.data.flags[c]);if(c){this.activeClass=c;$('#active-class').value=c;}}
       this.requestedName=null;this.fit();this.list();this.status();this.hint();this.candidate();return true;
      }catch(error){if(token!==this.loadToken)continue;this.requestedName=null;throw error;}
     }
     return false;
-   }).finally(()=>{if(this.opening===operation)this.opening=null;this.loadingName=null;this.status();});
+   }).finally(()=>{if(this.opening===operation)this.opening=null;this.interruptLoad=null;this.loadingName=null;this.status();});
    this.opening=operation;return operation;
   }
   prefetchImage(name){
    this.imageCache??=new Map();const key=this.project?.root+'|'+name;
-   if(!this.imageCache.has(key)){
-    const promise=window.workbench.asset(name).then(async asset=>{const image=new Image();image.src=asset.url;await image.decode();return image;}).catch(error=>{this.imageCache.delete(key);throw error;});
-    this.imageCache.set(key,promise);
-    while(this.imageCache.size>4)this.imageCache.delete(this.imageCache.keys().next().value);
+   const cached=this.imageCache.get(key);
+   if(cached){this.imageCache.delete(key);this.imageCache.set(key,cached);return cached.promise;}
+   let image,canceled=false;
+   const entry={name,ready:false,promise:null,cancel:()=>{
+    canceled=true;
+    if(image)image.src='';
+    if(this.imageCache.get(key)===entry)this.imageCache.delete(key);
+   }};
+   const api=window.workbench;
+   const request=api.editorAsset?api.editorAsset(name,this.project?.root):api.asset(name);
+   entry.promise=request.then(async asset=>{
+    if(canceled)throw new Error('图片读取已取消。');
+    image=new Image();image.decoding='async';image.src=asset.url;await image.decode();entry.ready=true;return image;
+   }).catch(error=>{if(this.imageCache.get(key)===entry)this.imageCache.delete(key);throw error;});
+   this.imageCache.set(key,entry);
+   while(this.imageCache.size>4){
+    const [oldKey,old]=this.imageCache.entries().next().value;
+    if(old.ready)this.imageCache.delete(oldKey);else old.cancel();
    }
-   return this.imageCache.get(key);
+   return entry.promise;
+  }
+  cancelImageLoads(keep){
+   if(this.warmTimer){clearTimeout(this.warmTimer);this.warmTimer=null;}
+   for(const entry of this.imageCache?.values()||[])if(!entry.ready&&entry.name!==keep)entry.cancel();
+  }
+  warmImage(name){
+   if(this.warmTimer)clearTimeout(this.warmTimer);
+   if(!name)return;
+   const token=this.loadToken;
+   this.warmTimer=setTimeout(()=>{
+    this.warmTimer=null;
+    if(this.loadToken===token&&!this.opening)this.prefetchImage(name).catch(()=>{});
+   },90);
   }
   // Drop the current picture without touching the files (used when it is removed
   // from the dataset). Bumping the token also cancels an in-flight open.
   forget(){
-   this.loadToken++;this.requestedName=null;this.loadingName=null;
+   this.loadToken++;this.interruptLoad?.();this.cancelImageLoads();this.requestedName=null;this.loadingName=null;
    this.name=null;this.image=null;this.data=null;this.proposal=null;this.baseHash=null;
    this.dirty=false;this.selected=-1;this.selectedMany=[];this.pending=[];this.brush=[];
    this.pose=null;this.history=[];this.future=[];this.marquee=null;this.finalizing=false;this.circleArming=false;
@@ -187,7 +226,7 @@
   undo(){if(this.pending.length){this.pending.pop();this.render();return;}if(!this.history.length||!this.data)return;this.future.push(this.snapshot());this.restore(this.history.pop());this.changed();}
   redo(){if(!this.future.length||!this.data)return;this.history.push(this.snapshot());this.restore(this.future.pop());this.changed();}
   status(){for(const id of ['#save-annotation','#approve-annotation'])$(id).disabled=!!(this.saving||this.confirming||this.approving);$('#save-status').textContent=this.saving?'正在保存…':this.loadingName?'正在切换图片，保留当前画面…':this.dirty?'未保存的修改':this.data?.checked?'已保存 · 已审核':this.name?'已保存 · 待审核':'尚未编辑';$('#undo').disabled=!this.history.length&&!this.pending.length;$('#redo').disabled=!this.future.length;const notice=$('#dirty-notice');if(notice)notice.hidden=!this.dirty;}
-  setMode(mode,persist=true){this.mode=mode;this.pending=[];this.circleArming=false;this.pose=null;this.drag=null;if(persist)this.rememberPreferences({mode});$('#tool-select').classList.toggle('selected',mode==='select');$('#tool-draw').classList.toggle('selected',mode==='draw');this.canvas.style.cursor=mode==='select'?'default':'crosshair';this.hint();this.render();}
+  setMode(mode,persist=true,redraw=true){this.mode=mode;this.pending=[];this.circleArming=false;this.pose=null;this.drag=null;if(persist)this.rememberPreferences({mode});$('#tool-select').classList.toggle('selected',mode==='select');$('#tool-draw').classList.toggle('selected',mode==='draw');this.canvas.style.cursor=mode==='select'?'default':'crosshair';if(redraw){this.hint();this.render();}}
   hint(){
    let text={detect:'拖动画框 · V 选择与拖动 · 滚轮缩放 · 中键平移',segment:'点击添加顶点 · Enter/双击完成 · Esc 取消 · V 微调',pose:'先拖出对象框，放置骨点后拖动微调',obb:'拖出矩形，选择后拖动上方旋转手柄 · V 微调',classify:'选择类别并点击应用，或按数字 1–9 设置整图类别'}[this.project?.task]||'选择一张图片开始标注';
    const kind=this.defaultShape();
@@ -842,8 +881,11 @@
    }
    if(e.key==='Escape'){this.pending=[];this.brush=[];this.pose=null;this.marquee=null;this.selectedMany=[];this.circleArming=false;this.canvas.style.cursor='crosshair';this.cancelDrag();this.list();this.hint();this.render();}
    if(e.key==='Enter')this.finishPolygon();
-   if(e.key==='Delete'||e.key==='Backspace'){
+   // CapsLock is deliberately accepted as Delete here: the key is unused on
+   // this canvas and its position (left pinky) is easier to reach mid-annotation.
+   if(e.key==='Delete'||e.key==='Backspace'||e.key==='CapsLock'){
     e.preventDefault();
+    if(e.repeat)return;
     if(this.selectedMany.length){this.removeSelectedMany();return;}
     if(this.pending.length){this.pending.pop();this.hint();this.render();return;}
     if(this.removeVertex())return;
@@ -869,7 +911,7 @@
    const source=this.data,name=this.name,root=this.project?.root,annotation=clone(source),fingerprint=JSON.stringify(source),baseHash=this.baseHash;
    let operation;
    operation=Promise.resolve().then(async()=>{
-    const result=await this.callbacks.rpc('save_annotation',{name,annotation,base_hash:baseHash,checked});
+     const result=await this.callbacks.rpc('save_annotation',{name,annotation,base_hash:baseHash,checked,project_root:root});
     if(this.name===name&&this.project?.root===root&&this.data===source){
      this.baseHash=result.base_hash;
      if(JSON.stringify(this.data)===fingerprint){this.dirty=false;this.data.checked=result.checked;}
@@ -908,10 +950,10 @@
   }
   approve(){
    if(this.approving)return this.approving;
-   const name=this.name,root=this.project?.root,advance=this.callbacks.prepareNext?.();
+   const name=this.name,root=this.project?.root,token=this.loadToken,advance=this.callbacks.prepareNext?.();
    let operation;
    operation=Promise.resolve().then(async()=>{
-    if(await this.confirmSave()&&this.name===name&&this.project?.root===root){
+    if(await this.confirmSave()&&this.name===name&&this.project?.root===root&&token===this.loadToken){
      if(advance)await advance();else await this.callbacks.navigate(1);
     }
    }).catch(e=>this.callbacks.toast(e.message)).finally(()=>{if(this.approving===operation)this.approving=null;this.status();});
@@ -934,7 +976,7 @@
      if(this.pose||this.pending.length){this.callbacks.toast('请先完成当前标注，再接纳 AI 候选。');return false;}
      await this.save();
      if(this.name!==name||this.project?.root!==root)return false;
-     const label=await this.callbacks.rpc('accept',{name});
+     const label=await this.callbacks.rpc('accept',{name,project_root:root});
      if(this.name!==name||this.project?.root!==root)return false;
      // open(name) intentionally reuses the currently displayed image; apply the
      // authoritative RPC response here instead of relying on that short circuit.

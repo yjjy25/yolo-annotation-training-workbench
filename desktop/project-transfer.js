@@ -26,7 +26,7 @@
   if(!args.target||(mode==='import'&&!args.source)){$('#project-transfer-status').textContent='请先选择完整的来源和保存位置。';return;}
   busy=true;sync();$('#project-transfer-status').textContent='正在复制并校验文件；项目较大时请耐心等待，不要关闭软件。';
   try{
-   await editor.save();const result=await rpc(mode+'_project',args);
+   await editor.settleEdits();const result=await rpc(mode+'_project',args);
    if(mode==='import'){await api.state().then(update);await go('data');galleryKey='';await loadImages();}
    $('#project-transfer-status').textContent=`${mode==='import'?'已导入':'已导出'} ${result.files} 个文件，${projectStorage.format(result.bytes)}。保存到：${result.root||result.path}`+(result.missing_sources?.length?` 有 ${result.missing_sources.length} 个原始视频不在来源位置，未能携带；已抽取的图片与标注仍可使用。`:'');
    toast(mode==='import'?'项目已导入并打开。':'项目包已导出。');

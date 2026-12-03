@@ -11,11 +11,13 @@ Hard links are invisible to Ultralytics, to the manifest digest checks and to
 ZIP export.  Deleting a snapshot cannot destroy an object still referenced by
 another snapshot (the inode survives), and deleting ``.objects`` itself leaves
 every snapshot intact.  On filesystems without hard-link support we fall back
-to a regular copy, so behaviour degrades gracefully rather than breaking.
+to a regular copy, so behaviour degrades gracefully. Training copies of JPEGs
+with data after the image stream end omit that trailer and retain both hashes.
 """
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 import json
 import os
 import re
@@ -100,6 +102,79 @@ def publish_image(root, source, destination, expected_digest=None):
     if sha256(destination) != key:
         raise ValueError(f"快照图片校验失败：{destination.name}")
     return mode
+
+
+def _jpeg_image_end(data):
+    """Locate EOI without mistaking marker bytes in metadata for the stream end."""
+    offset = 2
+    in_scan = False
+    while offset < len(data):
+        if in_scan:
+            offset = data.find(b"\xff", offset)
+        if offset < 0 or data[offset] != 0xff:
+            return None
+        while offset < len(data) and data[offset] == 0xff:
+            offset += 1
+        if offset == len(data):
+            return None
+        marker = data[offset]
+        offset += 1
+        if marker == 0xd9:
+            return offset
+        if in_scan and (marker == 0 or 0xd0 <= marker <= 0xd7):
+            continue
+        if marker in (0, 0xd8) or 0xd0 <= marker <= 0xd7:
+            return None
+        if marker == 0x01:
+            continue
+        length = int.from_bytes(data[offset:offset + 2], "big")
+        if length < 2 or offset + length > len(data):
+            return None
+        offset += length
+        in_scan = marker == 0xda or (in_scan and marker == 0xdc)
+    return None
+
+
+def publish_training_image(root, source, destination, source_hash):
+    """Publish immutable image bytes in the form expected by the trainer."""
+    source, destination = Path(source), Path(destination)
+    data = None
+    with source.open("rb") as stream:
+        if stream.read(2) == b"\xff\xd8":
+            stream.seek(-2, os.SEEK_END)
+            if stream.read() != b"\xff\xd9":
+                stream.seek(0)
+                data = stream.read()
+    if data is None:
+        publish_image(root, source, destination, source_hash)
+        return source_hash
+
+    # Multi-picture files use a different Pillow format and the trainer leaves
+    # their additional images and metadata alone.
+    from PIL import Image
+    with Image.open(BytesIO(data)) as image:
+        if image.format != "JPEG":
+            publish_image(root, source, destination, source_hash)
+            return source_hash
+    if hashlib.sha256(data).hexdigest() != source_hash:
+        raise ValueError(f"{source.name}：图片在生成快照期间发生变化，请重新生成数据集。")
+    end = _jpeg_image_end(data)
+    if end is None:
+        raise ValueError(f"{source.name}：JPEG 缺少完整的结束标记，请换用完整图片后再训练。")
+
+    # Keep the compressed image and in-stream EXIF intact. Ultralytics would
+    # otherwise replace the snapshot with a fresh JPEG during its scan.
+    canonical = memoryview(data)[:end]
+    key = hashlib.sha256(canonical).hexdigest()
+    handle, path = tempfile.mkstemp(dir=destination.parent, suffix=source.suffix)
+    staged = Path(path)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(canonical)
+        publish_image(root, staged, destination, key)
+    finally:
+        staged.unlink(missing_ok=True)
+    return key
 
 
 def _probe_links(directory):

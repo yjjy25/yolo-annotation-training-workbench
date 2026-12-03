@@ -189,7 +189,6 @@ def test_validation_reads_the_frozen_snapshot_and_reports_metrics(tmp_path,qt_ap
     snapshot.mkdir(parents=True)
     (snapshot/"manifest.json").write_text("{}",encoding="utf-8")
     (snapshot/"data.yaml").write_text("path: .\nnames:\n  0: object\n",encoding="utf-8")
-    assert validate._latest_dataset(project)==snapshot
 
     class Box:
         map50=0.71234
@@ -251,11 +250,11 @@ def test_training_payload_never_carries_nms_thresholds(tmp_path,qt_application,m
         assert started
         payloads=sorted((project.root/"runs").glob("*.json"))
         assert payloads,"a training payload should have been written"
-        args=read_json(payloads[-1])["args"]
+        payload=read_json(payloads[-1])
+        args=payload["args"]
         assert "iou" not in args and "conf" not in args, args.keys()
         assert args["epochs"]==1 and args["optimizer"]=="SGD"
-        # The thresholds are still validated and remembered for the validate page.
-        assert controller.nms_settings=={"iou":0.45,"conf":0.35}
+        assert payload["options"]["expected_task"]=="detect"
     finally:
         controller.stop_training()
 

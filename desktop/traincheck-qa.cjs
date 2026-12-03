@@ -28,10 +28,8 @@ module.exports=async function({win,app,backend,request,diagnostics,ready,root}){
   })()`);
   await pause(1500);
   await evaluate("go('train')");await pause(2000);
-  // Set the thresholds, then start training with tiny settings.
+  // Start training with a tiny fixture.
   await evaluate(`(()=>{
-   document.querySelector('#train-iou').value='0.45';
-   document.querySelector('#train-confidence').value='0.35';
    document.querySelector('#train-epochs').value='1';
    document.querySelector('#train-batch').value='1';
    document.querySelector('#train-imgsz').value='64';

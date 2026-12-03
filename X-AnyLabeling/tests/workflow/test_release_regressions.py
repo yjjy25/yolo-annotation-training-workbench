@@ -86,10 +86,14 @@ def test_validation_relocates_snapshot_config(tmp_path, monkeypatch):
     data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     data["path"] = "Z:/old-machine/missing-snapshot"
     cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
-    weights = project.root / "models" / "test.pt"
+    run = project.root / "runs" / "train_original"
+    weights = run / "weights" / "best.pt"
+    weights.parent.mkdir(parents=True)
     weights.touch()
+    (run / "args.yaml").write_text(yaml.safe_dump({"data": f"Z:/old-machine/datasets/{cfg.parent.name}/data.yaml"}), encoding="utf-8")
     class Model:
         task = "detect"
+        names = data["names"]
         def __init__(self, *_): pass
         def val(self, **args):
             config = yaml.safe_load(open(args["data"], encoding="utf-8"))

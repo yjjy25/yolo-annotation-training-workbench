@@ -18,10 +18,11 @@ import random
 import numpy as np
 from PIL import Image, ImageOps
 
-from .project import digest, read_json, write_json
+from .project import digest, read_json, read_json_with_digest, write_json
 
 ALGORITHM = "source-components-pixel-verified"
-VERSION = 1
+VERSION = 2
+CACHE_VERSION = 1
 MAX_CANDIDATES = 32
 POLICY = {
     "video": "whole-source; source-sha256 or recorded-path-size-mtime",
@@ -131,15 +132,16 @@ def _video_sources(project, records, cache, warnings):
             if name in records:
                 associations[name].add(source_key)
     for name, record in records.items():
-        sequence = record["annotation"].get("tracking", {}).get("sequence")
+        tracking = record["annotation"].get("tracking") or {}
+        sequence = tracking.get("sequence") if isinstance(tracking, dict) else None
         if sequence:
             associations[name].add(sequence_sources.get(str(sequence), "sequence:" + str(sequence)))
     return associations
 
 
-def _group_images(project, records, cache, warnings):
+def _group_images(project, records, cache, warnings, related=True):
     groups = _Components(records)
-    video_sources = _video_sources(project, records, cache, warnings)
+    video_sources = _video_sources(project, records, cache, warnings) if related else {}
     seen_files, seen_pixels, seen_sources = {}, {}, {}
     for name, record in records.items():
         fp = record["fingerprint"]
@@ -149,12 +151,18 @@ def _group_images(project, records, cache, warnings):
                 groups.join(seen[value], name, reason)
             else:
                 seen[value] = name
-        for source in sorted(video_sources[name]):
+        for source in sorted(video_sources.get(name, ())):
             if source in seen_sources:
                 groups.join(seen_sources[source], name, "same-video-source", source=source)
             else:
                 seen_sources[source] = name
 
+    if related:
+        _join_near_images(project, records, groups, cache, warnings)
+    return _describe_groups(records, groups, video_sources)
+
+
+def _join_near_images(project, records, groups, cache, warnings):
     # Four dHash bands retrieve candidates. A hash is never sufficient to merge.
     # Bounded queues avoid quadratic scans on repeated textures or uniform data.
     buckets = defaultdict(lambda: deque(maxlen=MAX_CANDIDATES + 1))
@@ -206,6 +214,8 @@ def _group_images(project, records, cache, warnings):
     if truncated:
         warnings.append("近重复检查达到搜索上限，部分相似图片可能未识别。")
 
+
+def _describe_groups(records, groups, video_sources):
     components = defaultdict(list)
     for name in records:
         components[groups.find(name)].append(name)
@@ -214,7 +224,7 @@ def _group_images(project, records, cache, warnings):
         edges[groups.find(edge["a"])].append(edge)
     result = []
     for root, members in sorted(components.items()):
-        sources = sorted({source for name in members for source in video_sources[name]})
+        sources = sorted({source for name in members for source in video_sources.get(name, ())})
         reasons = {edge["reason"] for edge in edges[root]}
         if sources:
             reasons.add("same-video-source")
@@ -274,6 +284,34 @@ def _validation_groups(groups, target, seed):
     return selected
 
 
+def _coverage(project, records, assignments, warnings):
+    classes = project.data["classes"]
+    task = project.data["task"]
+    counts = {part: dict.fromkeys(classes, 0) for part in ("train", "val")}
+    for record in records.values():
+        annotation = record["annotation"]
+        part = assignments[record["split_key"]]
+        if task == "classify":
+            labels = [name for name, enabled in annotation.get("flags", {}).items() if enabled is True]
+        else:
+            labels = [shape.get("label") for shape in annotation.get("shapes", [])
+                      if shape.get("shape_type") != "point"]
+        for name in labels:
+            if name in counts[part]:
+                counts[part][name] += 1
+    missing_train = [name for name, count in counts["train"].items() if not count]
+    missing_val = [name for name, count in counts["val"].items() if not count]
+    if missing_train:
+        warnings.append("训练集缺少类别标注：" + "、".join(missing_train) + "。")
+    if missing_val:
+        warnings.append("验证集缺少类别标注：" + "、".join(missing_val) + "，无法衡量这些类别的检出效果。")
+    if len(missing_train) == len(classes):
+        return counts, "训练集没有目标标注，请审核包含目标的图片，或调整划分设置。"
+    if task == "classify" and missing_train:
+        return counts, "分类训练集缺少类别：" + "、".join(missing_train) + "。请补充已审核样本或调整划分。"
+    return counts, ""
+
+
 def create_plan(project, options=None):
     """Return a deterministic plan shared by preview and snapshot construction."""
     split_file = project.root / "splits.json"
@@ -290,36 +328,37 @@ def create_plan(project, options=None):
     except (OSError, ValueError):
         cache = {}
     cache_before = _stable(cache)
-    if cache.get("version") != VERSION:
-        cache = {"version": VERSION}
+    if cache.get("version") != CACHE_VERSION:
+        cache = {"version": CACHE_VERSION}
     image_cache, current_cache = cache.get("images", {}), {}
     warnings, records, errors = [], {}, []
     for image in project.images:
         label = project.annotation(image)
         if not label.exists():
             continue
-        annotation = read_json(label)
-        if annotation.get("checked") is not True:
-            continue
         try:
+            annotation, label_hash = read_json_with_digest(label)
+            if not isinstance(annotation, dict):
+                raise ValueError("标注必须是 JSON 对象")
+            if annotation.get("checked") is not True:
+                continue
             stat = _stat(image)
             saved = image_cache.get(image.name, {})
             fp = saved.get("fingerprint") if saved.get("stat") == stat else None
             if fp is None:
                 fp = _fingerprint(image)
             current_cache[image.name] = {"stat": stat, "fingerprint": fp}
-            records[image.name] = {"annotation": annotation, "label_sha256": digest(label), "fingerprint": fp,
+            width, height = fp["size"]
+            if (annotation.get("imageWidth"), annotation.get("imageHeight")) != (width, height):
+                raise ValueError(f"标注尺寸与实际画面 {width}×{height} 不一致，请重新打开图片、检查标注后保存并审核")
+            project.validate_annotation(annotation, image.name)
+            records[image.name] = {"annotation": annotation, "label_sha256": label_hash, "fingerprint": fp,
                                    "split_key": fp["sha256"] if settings["grouped"] else "image:" + image.name}
         except (OSError, ValueError) as error:
-            errors.append(f"{image.name} 无法解码或读取：{error}")
-    if settings["grouped"]:
-        groups = _group_images(project, records, cache, warnings)
-    else:
-        groups = [{"id": "image-" + _stable(name)[:20], "members": [name],
-                   "reasons": ["individual-image"], "sources": [], "evidence": []}
-                  for name in records]
+            errors.append(f"{image.name} 无法用于划分：{error}")
+    groups = _group_images(project, records, cache, warnings, related=settings["grouped"])
     cache["images"] = current_cache
-    if cache != {"version": VERSION}:
+    if cache != {"version": CACHE_VERSION}:
         try:
             # Only rewrite a changed cache; frequent preview is otherwise read-only.
             if not cache_path.exists() or _stable(cache) != cache_before:
@@ -336,7 +375,7 @@ def create_plan(project, options=None):
         reason = "；".join(errors)
     elif len(groups) < 2:
         reason = ("整组划分至少需要两个独立来源组；请补充其他来源图片，或关闭整组划分。"
-                  if settings["grouped"] else "至少需要 2 张已审核图片才能划分训练集与验证集。")
+                  if settings["grouped"] else "至少需要两张内容不同的已审核图片才能划分训练集与验证集。")
     if previous and not recompute:
         conflicts = []
         for group in groups:
@@ -348,8 +387,8 @@ def create_plan(project, options=None):
             for name in group["members"]:
                 assignments[records[name]["split_key"]] = part
         if conflicts:
-            reason = (f"检测到 {len(conflicts)} 个来源/相似组跨越旧训练集与验证集（可能由新增帧连接旧分组）。"
-                      "为避免泄漏已停止构建；请调整划分比例/数量/种子后重新划分。旧数据集与原图标注保持不变。")
+            reason = (f"检测到 {len(conflicts)} 个来源或重复图片组跨越旧训练集与验证集"
+                      "（可能由新增帧或重复图片连接旧分组）。请调整划分比例、数量或种子后重新划分。")
     elif len(groups) >= 2:
         validation = _validation_groups(groups, target, settings["seed"])
         for group in groups:
@@ -363,9 +402,10 @@ def create_plan(project, options=None):
     if not reason and not 0 < validation_count < total:
         reason = "当前已审核数据未覆盖固定训练集和验证集，请补审对应图片，或调整划分比例/数量/种子重新划分。"
     if validation_count != target and not reason:
-        warnings.append(f"验证集目标 {target} 张，实际 {validation_count} 张（{'整组划分或沿用已有划分' if settings['grouped'] else '沿用已有划分'}）。")
+        warnings.append(f"验证集目标 {target} 张，实际 {validation_count} 张（沿用旧划分或图片必须同组）。")
     if previous and recompute:
         warnings.append("划分设置已改变，下次训练将使用新划分。")
+    counts, training_reason = _coverage(project, records, assignments, warnings) if not reason else ({}, reason)
     revision = _stable({"images": {n: [r["fingerprint"]["sha256"], r["label_sha256"]] for n, r in records.items()},
                         "groups": groups, "settings": settings, "assignments": assignments})
     preview = {"settings": settings, "images": total, "unique": len({r["fingerprint"]["sha256"] for r in records.values()}),
@@ -374,9 +414,11 @@ def create_plan(project, options=None):
                "similar_groups": sum(any(r in {"identical-file", "identical-pixels", "verified-near-pixels"} for r in g["reasons"]) for g in groups),
                "target_val": target, "actual_ratio": round(100 * validation_count / total, 2) if total else 0,
                "warnings": list(dict.fromkeys(warnings)), "reason": reason,
-               "algorithm": ALGORITHM if settings["grouped"] else "seeded-individual-images",
+               "training_ready": not bool(training_reason), "training_reason": training_reason,
+               "class_counts": counts,
+               "algorithm": ALGORITHM if settings["grouped"] else "seeded-exact-duplicate-groups",
                "version": VERSION, "dataset_revision": revision}
     return {"preview": preview, "records": records, "groups": groups, "assignments": assignments,
             "metadata": {"algorithm": preview["algorithm"], "version": VERSION,
-                         "policy": POLICY if settings["grouped"] else {"selection": "seeded individual images"},
+                         "policy": POLICY if settings["grouped"] else {"selection": "seeded exact duplicate groups"},
                          "groups": groups, "dataset_revision": revision, "summary": preview}}

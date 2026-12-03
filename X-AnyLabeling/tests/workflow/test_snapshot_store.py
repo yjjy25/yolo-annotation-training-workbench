@@ -125,3 +125,24 @@ def test_failed_build_leaves_no_unreachable_objects(tmp_path):
         project.build_dataset()
     objects = project.root / "datasets" / ".objects"
     assert not objects.is_dir() or not any(path.is_file() for path in objects.rglob("*"))
+
+
+def test_trailer_jpeg_snapshot_preserves_pixels_and_both_hashes(tmp_path):
+    project = make_project(tmp_path)
+    source = project.root / "images" / "trailer.jpg"
+    Image.new("RGB", (64, 64), (60, 90, 120)).save(source, progressive=True)
+    original_jpeg = source.read_bytes()
+    source.write_bytes(original_jpeg + b"vivo metadata with marker bytes: \xff\xd9 and trailer")
+    raw_hash = digest(source)
+    shutil.copy2(project.annotation("0.png"), project.annotation(source))
+    saved = []
+    for _ in range(2):
+        snapshot = project.build_dataset().parent
+        row = next(record for record in read_json(snapshot / "manifest.json")["images"] if record["image"] == source.name)
+        frozen = snapshot / "images" / row["split"] / source.name
+        assert row["source_image_sha256"] == raw_hash
+        assert row["image_sha256"] == digest(frozen) != raw_hash
+        assert frozen.read_bytes() == original_jpeg
+        saved.append(frozen)
+    assert digest(source) == raw_hash and identity(source) != identity(saved[0])
+    assert identity(saved[0]) == identity(saved[1])

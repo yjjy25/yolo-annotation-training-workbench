@@ -15,7 +15,8 @@ const records=[{name:'train_b',weights:'C:\\p\\runs\\train_b\\weights\\best.pt'}
  {name:'train_a',weights:'C:/p/runs/train_a/weights/best.pt'},{name:'no-weights'}];
 assert.equal(runWeights(records,'C:/p/runs/train_a'),'C:/p/runs/train_a/weights/best.pt');
 assert.equal(runWeights(records,'C:\\p\\runs\\train_b\\'),'C:\\p\\runs\\train_b\\weights\\best.pt');
-assert.equal(runWeights(records,'C:/p/runs/gone'),records[0].weights);   // unknown run: newest
+assert.equal(runWeights(records,'C:/p/runs/gone'),null);
+assert.equal(runWeights(records,'C:/p/runs'),null);
 assert.equal(runWeights(records,null),records[0].weights);
 assert.equal(runWeights([],'/a'),null);
 assert.equal(runWeights(undefined,undefined),null);

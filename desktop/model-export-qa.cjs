@@ -49,7 +49,7 @@ module.exports=async({win,app,backend,request,ready,root})=>{
    await ev("$('#export-precision').value='int8';exportSettings();void 0");
    check('INT8 target and calibration controls agree',await ev("$('#export-target-info').textContent.includes('INT8')&&!$('#export-calibration-fields').hidden"));
    await ev("$('[data-help=exportCalibration]').click();void 0");
-   check('calibration dialog explains all four steps',await ev("$('#help-dialog').open&&['第一步','第二步','第三步','第四步','不用画框','前 100 张','不是给图片改颜色','只接收 PT'].every(t=>$('#help-body').textContent.includes(t))"));
+   check('calibration dialog explains all four steps',await ev("$('#help-dialog').open&&['第一步','第二步','第三步','第四步','不用画框','等距抽样','不是给图片改颜色','只接收 PT'].every(t=>$('#help-body').textContent.includes(t))"));
    await pause(250);fs.writeFileSync(path.join(folder,'calibration-help.png'),(await win.webContents.capturePage()).toPNG());
    await ev("$('#help-close').click();$('#export-format').value='torchscript';exportSettings();void 0");
    check('TorchScript forces FP32 and hides calibration',await ev("$('#export-target-info').textContent.includes('FP32')&&$('#export-calibration-fields').hidden"));

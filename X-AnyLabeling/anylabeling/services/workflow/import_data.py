@@ -5,7 +5,7 @@ import uuid
 
 from PIL import Image
 
-from .project import IMAGE_EXTENSIONS, digest, read_json, write_json
+from .project import IMAGE_EXTENSIONS, digest, display_image_size, imported_annotation, read_json, write_json
 
 
 def import_images(project, args):
@@ -45,15 +45,14 @@ def import_images(project, args):
         existing.add(stem.casefold())
         try:
             with Image.open(source) as image:
-                width, height = image.size
+                size = display_image_size(image)
                 image.verify()
         except Exception as error:
             raise ValueError(f"图片无法解码：{source.name}。本批次尚未加入数据集。") from error
         shutil.copy2(source, stage / name)
         annotation = None
         if source.with_suffix(".json").is_file():
-            annotation = read_json(source.with_suffix(".json"))
-            annotation.update(imagePath="../images/"+name, imageData=None, imageWidth=width, imageHeight=height, checked=False)
+            annotation = imported_annotation(read_json(source.with_suffix(".json")), name, size)
             if project.data["task"] == "classify":
                 chosen = [c for c, value in annotation.get("flags", {}).items() if value is True]
                 if len(chosen) != 1 or chosen[0] not in project.data["classes"]:

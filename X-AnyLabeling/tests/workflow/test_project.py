@@ -34,7 +34,7 @@ def test_snapshot_respects_reviews_splits_and_preserves_originals(tmp_path, task
     # splits.json now keeps the requested settings next to the frozen assignment.
     splits = read_json(project.root / "splits.json")
     assert set(splits) == {"settings", "assignments", "grouping"}
-    assert splits["grouping"]["version"] == 1
+    assert splits["grouping"]["version"] == 2
     assignments = splits["assignments"]
     assert len(assignments) == 3
     data = read_json(project.annotation(project.images[3]))
@@ -124,6 +124,55 @@ def test_circle_keeps_independent_width_and_height(tmp_path):
         data = {"imageWidth": 400, "imageHeight": 300, "shapes": [
             {"label": project.data["classes"][0], "shape_type": "circle", "points": points, "group_id": None}]}
         project.validate_annotation(data, "圆形.png")
+
+
+def test_export_requires_reviewed_dimensions_and_aligns_jpeg_exif(tmp_path):
+    project = make_project(tmp_path)
+    source = project.root / "images" / "oriented.jpg"
+    image = Image.new("RGB", (80, 40), (1, 100, 2))
+    exif = image.getexif()
+    exif[274] = 6
+    image.save(source, exif=exif)
+    shapes = [{"label": "object", "shape_type": "rectangle",
+               "points": [[5, 50], [15, 50], [15, 70], [5, 70]]}]
+    label = project.annotation(source)
+    write_json(label, {"imageWidth": 80, "imageHeight": 40, "checked": True, "shapes": shapes})
+    with pytest.raises(ValueError, match="与实际画面 40×80 不一致"):
+        project.build_dataset()
+    desktop.save_annotation(project, source.name, {"shapes": shapes}, digest(label), True)
+    corrected = read_json(label)
+    assert (corrected["imageWidth"], corrected["imageHeight"]) == (40, 80)
+    output = project.build_dataset().parent
+    assert next((output / "labels").rglob("oriented.txt")).read_text().strip() == "0 0.250000 0.750000 0.250000 0.250000"
+
+
+def test_training_does_not_drop_checked_edge_obb(tmp_path):
+    project = make_project(tmp_path, "obb")
+    photo = project.images[0]
+    label = project.annotation(photo)
+    shape = {"shape_type": "rotation", "label": "object", "points": [[30, 5], [64.5, 5], [64.5, 15], [30, 15]]}
+    with pytest.raises(ValueError, match="旋转框顶点超出图片"):
+        desktop.save_annotation(project, photo.name, {"shapes": [shape]}, digest(label), True)
+    shape["points"] = [[30, 5], [64 + 1e-8, 5], [64, 15], [30, 15]]
+    desktop.save_annotation(project, photo.name, {"shapes": [shape]}, digest(label), True)
+    output = project.build_dataset().parent
+    assert len(next((output / "labels").rglob("0.txt")).read_text().split()) == 9
+
+
+def test_pose_validates_group_ids_in_the_exported_coordinate_system(tmp_path):
+    project = make_project(tmp_path, "pose")
+    photo = project.images[0]
+    label = project.annotation(photo)
+    data = read_json(label)
+    another = copy.deepcopy(data["shapes"][0])
+    another["group_id"] = "1"
+    another["points"] = [[20, 20], [55, 20], [55, 55], [20, 55]]
+    with pytest.raises(ValueError, match="重复骨点或目标框"):
+        desktop.save_annotation(project, photo.name, {"shapes": data["shapes"] + [another]}, digest(label), True)
+    data["shapes"][0]["group_id"] = "1"
+    desktop.save_annotation(project, photo.name, data, digest(label), True)
+    output = project.build_dataset().parent
+    assert len(next((output / "labels").rglob("0.txt")).read_text().split()) == 14
 
 
 def test_removing_an_image_takes_its_label_proposal_and_split(tmp_path):

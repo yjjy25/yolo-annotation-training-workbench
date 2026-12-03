@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(require('node:path').join(__dirname,'studio.js'),'utf8');
-const code=source.slice(source.indexOf('let splitPending=null;'),source.indexOf("$('#training-form').onsubmit="));
+const code=source.slice(source.indexOf('let splitPending=null;'),source.indexOf('// Persist only validated values'));
 const controls={'#split-mode':{value:'ratio'},'#split-ratio':{value:'20'},'#split-count':{value:'1'},'#split-seed':{value:'42'},'#split-grouped':{checked:false}};
 const argsContext={$:s=>controls[s]};vm.createContext(argsContext);
 vm.runInContext(source.slice(source.indexOf('function splitArgs()'),source.indexOf('// The state publisher')),argsContext);
@@ -19,13 +19,13 @@ const response=(images)=>({ready:true,train:images-5,val:5,images,groups:4,simil
  for(const id of ['#split-details','#training-split-details']){
   assert.equal(nodes.get(id).hidden,false,'group information is visible, not only in a hover title');
   assert.match(nodes.get(id).textContent,/同源视频组 2 组/);
-  assert.match(nodes.get(id).textContent,/已识别近重复组 1 组/);
+  assert.match(nodes.get(id).textContent,/已识别重复或近重复组 1 组/);
   assert.match(nodes.get(id).textContent,/验证集目标 6 张，实际 5 张/);
   assert.doesNotMatch(nodes.get(id).textContent,/论文|调参|近重复检查不能覆盖/);
  }
  const plain=ctx.describeSplitPreview({...response(23),settings:{grouped:false},warnings:[],val:6});
  assert.doesNotMatch(plain.text,/独立组/);
- assert.equal(plain.details,'','ordinary splits have no group diagnostics');
+ assert.match(plain.details,/已识别重复或近重复组 1 组/,'ordinary splits still group exact duplicates');
  const zeros=ctx.describeSplitPreview({...response(23),video_groups:0,similar_groups:0,warnings:[]});
  assert.equal(zeros.details,'','zero groups do not add noise');
  state.project.counts.checked=86;const next=ctx.refreshSplitPreview();assert.equal(requests.length,2,'reviewed count invalidates cached split');requests[1].resolve(response(86));await next;
@@ -47,6 +47,8 @@ const response=(images)=>({ready:true,train:images-5,val:5,images,groups:4,simil
  const recovered=ctx.refreshSplitPreview(true);requests[9].resolve(response(9));await recovered;
  assert.equal(nodes.get('#train-start').disabled,false,'a safe recheck re-enables training');
  state.training_info={project:'b',status:'training'};ctx.updateTrainingStart();assert.equal(nodes.get('#train-start').disabled,true,'preview never enables a second simultaneous training');
+ delete state.training_info;state.validation_info={status:'running'};ctx.updateTrainingStart();assert.equal(nodes.get('#train-start').disabled,true,'an active validation blocks training');
+ delete state.validation_info;
  state.project=null;delete state.training_info;await ctx.refreshSplitPreview();assert.match(nodes.get('#training-split-summary').textContent,/尚未打开项目/);
  assert.equal(nodes.get('#split-details').hidden,true,'closing the project clears old warnings');
  const rpcCode=source.slice(source.indexOf('async function rpc('),source.indexOf('window.editor='));

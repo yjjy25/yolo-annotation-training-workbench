@@ -41,3 +41,40 @@ assert.equal(getNode('#video-timeline').hidden,true,'Clearing the canvas must cl
 videoContext.state.project.root='project-a';videoContext.editor.name='clip-0.jpg';videoContext.page='editor';vm.runInContext('syncTimeline()',videoContext);
 assert.equal(getNode('#video-timeline').hidden,true,'Annotation canvas must hide the timeline even for video frames');
 console.log('Passed canvas timeline hiding, video navigation and project isolation regression');
+
+// Three overlapping refreshes must resolve to the committed destination page.
+const studio=fs.readFileSync(path.join(__dirname,'studio.js'),'utf8');
+const section=(from,to)=>studio.slice(studio.indexOf(from),studio.indexOf(to,studio.indexOf(from)+1));
+function datasetPage(page){
+ return {page,pages:2,total:30,items:Array.from({length:page?6:24},(_,i)=>({name:'img_'+(page*24+i)+'.png',status:'draft'}))};
+}
+const requests=[],opened=[],fields=new Map();
+const race=vm.createContext({
+ page:'editor',state:{project:{root:'test'}},paging:datasetPage(0),items:datasetPage(0).items,loadSequence:0,refreshPending:null,
+ editor:{name:'img_23.png',prefetchImage:async()=>{}},window:{},renderFilmstrip(){},toast(){},
+ openImage:async name=>{opened.push(name);race.editor.name=name;},
+ $:key=>{if(!fields.has(key))fields.set(key,{value:''});return fields.get(key);},
+ api:{images:args=>new Promise(resolve=>requests.push({args,resolve}))}
+});
+race.$('#image-filter').value='all';
+race.$('#page-size').value='24';
+vm.runInContext(section('function prepareDatasetNext(){','async function navigate(step){')+'\n'+section('async function loadImages(){','function setFilmMarker('),race);
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+(async()=>{
+ const save=race.prepareDatasetNext()();
+ requests[0].resolve(datasetPage(0));
+ await tick();
+ assert.equal(requests[1].args.page,1);
+ assert.equal(requests[1].args.thumbnails,false);
+ const firstRefresh=race.loadImages();
+ requests[1].resolve(datasetPage(1));
+ await tick();
+ const secondRefresh=race.loadImages();
+ requests[2].resolve(datasetPage(1));
+ await tick();
+ assert.deepEqual(opened,[],'page navigation must wait for the newest refresh');
+ requests[3].resolve(datasetPage(1));
+ await Promise.all([save,firstRefresh,secondRefresh]);
+ assert.deepEqual(opened,['img_24.png']);
+ console.log('Passed save-and-next across three overlapping gallery refreshes');
+})().catch(error=>{console.error(error);process.exitCode=1;});

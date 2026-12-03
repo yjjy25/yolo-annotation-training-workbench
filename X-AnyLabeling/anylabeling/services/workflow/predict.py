@@ -49,7 +49,9 @@ def run(root, weights, device, confidence, aliases=""):
             raise ValueError("姿态模型缺少匹配的骨点元数据。请从本项目训练结果中选择模型。")
     output = project.root / "proposals" / "latest"
     output.mkdir(parents=True, exist_ok=True)
+    confidence = float(confidence)
     generated = 0
+    without_category = 0
     for index, image in enumerate(images):
         annotation_path = project.annotation(image)
         base_hash = digest(annotation_path)  # Capture BEFORE inference, for concurrent-edit protection.
@@ -57,7 +59,7 @@ def run(root, weights, device, confidence, aliases=""):
             skipped += 1
             print(f"跳过 {image.name}：已新增人工标注或审核。", flush=True)
             continue
-        result = model.predict(str(image), device=device, conf=float(confidence), verbose=False)[0]
+        result = model.predict(str(image), device=device, conf=confidence, verbose=False)[0]
         height, width = result.orig_shape
         shapes = []
 
@@ -70,8 +72,10 @@ def run(root, weights, device, confidence, aliases=""):
 
         flags = {}
         if task == "classify":
-            winner = names[result.probs.top1]
-            flags = {name: mapping.get(winner) == name for name in project.data["classes"]}
+            score = float(result.probs.top1conf)
+            model_class = names[result.probs.top1]
+            winner = mapping.get(model_class) if score >= confidence else None
+            flags = {name: winner == name for name in project.data["classes"]}
         elif task == "obb":
             if result.obb is not None:
                 for gid, box in enumerate(result.obb):
@@ -97,18 +101,29 @@ def run(root, weights, device, confidence, aliases=""):
                             raise ValueError("模型输出骨点数量与模板不一致。")
                         scores = result.keypoints.conf[gid].cpu().tolist() if result.keypoints.conf is not None else [1.] * len(coordinates)
                         for label, point, point_score in zip(project.data["template"]["points"], coordinates, scores):
-                            if point_score >= float(confidence) and 0 <= point[0] <= width and 0 <= point[1] <= height:
+                            if point_score >= confidence and 0 <= point[0] <= width and 0 <= point[1] <= height:
                                 shape(label, "point", [point], gid, point_score)
-        annotation = {"version": "4.1.3", "flags": flags, "shapes": shapes, "imagePath": "../images/" + image.name, "imageData": None, "imageWidth": width, "imageHeight": height, "checked": False}
-        proposal = {"model": str(Path(weights).resolve()), "base_hash": base_hash, "task": task, "classes": project.data["classes"], "template": project.data.get("template"), "annotation": annotation}
         if digest(annotation_path) != base_hash or has_annotation_or_review(annotation_path):
             skipped += 1
             print(f"跳过 {image.name}：推理期间标注已变化，保留人工结果。", flush=True)
             continue
-        write_json(output / (image.stem + ".json"), proposal)
+        candidate = output / (image.stem + ".json")
+        if task == "classify" and winner is None:
+            candidate.unlink(missing_ok=True)
+            without_category += 1
+            if score < confidence:
+                print(f"{image.name}：最高分类置信度 {score:.3f} 低于阈值 {confidence:g}，未生成候选。", flush=True)
+            else:
+                print(f"{image.name}：模型类别「{model_class}」未匹配项目类别，未生成候选。", flush=True)
+            continue
+        annotation = {"version": "4.1.3", "flags": flags, "shapes": shapes, "imagePath": "../images/" + image.name, "imageData": None, "imageWidth": width, "imageHeight": height, "checked": False}
+        proposal = {"model": str(Path(weights).resolve()), "base_hash": base_hash, "task": task, "classes": project.data["classes"], "template": project.data.get("template"), "annotation": annotation}
+        write_json(candidate, proposal)
         generated += 1
-        print(f"[{index + 1}/{len(images)}] {image.name}：{len(shapes)} 个图形 → 待审核", flush=True)
-    print(f"批量预标注完成：生成 {generated} 张候选，跳过 {skipped} 张。人工正式标注未更改。", flush=True)
+        detail = f"类别「{winner}」" if task == "classify" else f"{len(shapes)} 个图形"
+        print(f"[{index + 1}/{len(images)}] {image.name}：{detail} → 待审核", flush=True)
+    missing = f"，无有效分类候选 {without_category} 张" if without_category else ""
+    print(f"批量预标注完成：生成 {generated} 张候选，跳过 {skipped} 张{missing}。人工正式标注未更改。", flush=True)
 
 
 if __name__ == "__main__":

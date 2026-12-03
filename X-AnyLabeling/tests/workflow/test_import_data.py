@@ -49,6 +49,18 @@ def test_annotations_import_as_drafts_with_correct_name_and_dimensions(tmp_path)
     assert read_json(source.with_suffix('.json'))['checked'] is True
 
 
+def test_create_from_folder_resets_review_with_real_dimensions(tmp_path):
+    source = image(tmp_path / "source" / "one.jpg")
+    write_json(source.with_suffix(".json"), {"checked": True, "imageWidth": 128,
+               "imageHeight": 96, "shapes": [], "imageData": "stale"})
+    target = create_project({"root": str(tmp_path / "project"), "name": "新项目",
+                             "task": "detect", "classes": ["object"], "source": str(source.parent)})
+    data = read_json(target.annotation(source))
+    assert not data["checked"] and data["imageData"] is None
+    assert (data["imageWidth"], data["imageHeight"]) == (64, 48)
+    assert read_json(source.with_suffix(".json"))["checked"] is True
+
+
 def test_broken_image_or_invalid_label_aborts_whole_batch(tmp_path):
     target=project(tmp_path);source=image(tmp_path/'source'/'a.jpg')
     (source.parent/'z.jpg').write_bytes(b'broken')

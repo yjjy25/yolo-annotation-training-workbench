@@ -15,6 +15,16 @@
     "sha256": "b2ee27cb188f3d36484a78539fda2bf70f747ab00bbbe428fad71534b182aa98"
   },
   {
+    "path": ".packaging/Installer.cs",
+    "size": 8655,
+    "sha256": "a454570b857f79bb4457bec58762a3aaf387465a7784f6246b3ce847ae920c15"
+  },
+  {
+    "path": ".packaging/base-runtime-v0.5.2.json",
+    "size": 1237,
+    "sha256": "89101c8508f7c96c67d1f4d6e7c838cb15e0662425686e11152e7cd41c4d9a9e"
+  },
+  {
     "path": ".packaging/build_deb.py",
     "size": 4358,
     "sha256": "3fab19f47d9a549600bd13149e566ffd8c613440b14f880fccbd8d434f81db59"
@@ -25,9 +35,9 @@
     "sha256": "ce84767679ab0357facc4f586a25502cf8c4ca6ab2ce45c5f0d6cb1b5a112ea2"
   },
   {
-    "path": ".packaging/Installer.cs",
-    "size": 8655,
-    "sha256": "a454570b857f79bb4457bec58762a3aaf387465a7784f6246b3ce847ae920c15"
+    "path": ".packaging/download_base.py",
+    "size": 2180,
+    "sha256": "c894204ca0df69e0ac6e4ea95da0828659735b46c0db531afa2c0b6c89e9471c"
   },
   {
     "path": ".packaging/join.ps1",
@@ -53,6 +63,11 @@
     "path": ".packaging/prepare-linux.sh",
     "size": 1202,
     "sha256": "9c79719bdf312367234fa72df360a158796bbf790ccaf43d0dd8a8c94baf0c15"
+  },
+  {
+    "path": ".packaging/rebuild_from_release.py",
+    "size": 8203,
+    "sha256": "c27ae253c5ef5b6c121a4c5eb3b84cfe014a4397035f1542d06cc3d1d7eecd09"
   },
   {
     "path": ".packaging/run_checks.py",
@@ -96,413 +111,8 @@
   },
   {
     "path": "CHANGELOG.md",
-    "size": 14052,
-    "sha256": "f47f7c9ab0a0ce981397869d5a6825db60a9264d28118233115525a147c07915"
-  },
-  {
-    "path": "desktop/ai-preview-qa.cjs",
-    "size": 10169,
-    "sha256": "f2eec4326e1fb01e666331a8ded9c04ad101998524ced62d8311e225da1b1e13"
-  },
-  {
-    "path": "desktop/ai-preview.js",
-    "size": 5300,
-    "sha256": "e5b84c4ba0ed742686244803ae886fd14a99d7b551a795f66c9cafa8897b8a06"
-  },
-  {
-    "path": "desktop/artifact-manager-qa.cjs",
-    "size": 7658,
-    "sha256": "ddde413e7c9ce51ba50228e27392f03671ba69da4ffc7e64b29ba6af4001c844"
-  },
-  {
-    "path": "desktop/artifact-manager.js",
-    "size": 7538,
-    "sha256": "3fe6f9a924200ff4ff78539addfae48e5a65648da6697941964086e58773bd2f"
-  },
-  {
-    "path": "desktop/canvas-navigation.js",
-    "size": 2451,
-    "sha256": "d217583851579a0fc0268152b44236efe01c36a7d723183c59f0cbe4a0ad1bec"
-  },
-  {
-    "path": "desktop/data-import.js",
-    "size": 2939,
-    "sha256": "db7f982ce4a390cb2f95075b26c36ea0bb5c217581441e32e0935824f0ab4bd7"
-  },
-  {
-    "path": "desktop/dataset-bulk-qa.cjs",
-    "size": 6319,
-    "sha256": "fd4106c68538934e05a0d369ec89ad01c018eadc674f1438cc36e8c174892ed7"
-  },
-  {
-    "path": "desktop/dataset-tools.js",
-    "size": 3976,
-    "sha256": "d775864e104958001fcbe557d7c2f73705625147936b71d7fe7b7fa11f40d9d2"
-  },
-  {
-    "path": "desktop/editor-async.test.cjs",
-    "size": 6189,
-    "sha256": "eecf39739615b10393a4e5615e468ca5ee381f154760f96045160cfba405b535"
-  },
-  {
-    "path": "desktop/editor-edge.test.cjs",
-    "size": 4898,
-    "sha256": "eb0cac877741c2aeadfced6dc077a75ca5c212f53cc9aa612324c3af402dabf4"
-  },
-  {
-    "path": "desktop/editor.js",
-    "size": 73074,
-    "sha256": "717039207e9b5a1110302ad793a3841f108cc83e616f958a619a6e14d8b1d051"
-  },
-  {
-    "path": "desktop/exit-qa.cjs",
-    "size": 2971,
-    "sha256": "c1f7ffa48a9f6da2e8418d1571a55ece47b56b47b57eef37d0f425b79be8c6ef"
-  },
-  {
-    "path": "desktop/export-scope.js",
-    "size": 1523,
-    "sha256": "b628cc41c4cc771bbb063acb3ba2b7f1e2a70a864027ac1ca77f70a0b7a96e39"
-  },
-  {
-    "path": "desktop/export-scope.test.cjs",
-    "size": 1867,
-    "sha256": "d37759f37b3ff1627c205ebd27962689483dec823c8ee0a48543a24d78bfd141"
-  },
-  {
-    "path": "desktop/file-picker.cjs",
-    "size": 2952,
-    "sha256": "c5822f6095c51dc5641acb52a16ce2243160063151378344234c595e01915651"
-  },
-  {
-    "path": "desktop/file-picker.test.cjs",
-    "size": 2567,
-    "sha256": "574daad68a767aac4d5c1bf22868e485abd68220340e4b75ef347636cd083b6f"
-  },
-  {
-    "path": "desktop/hires-qa.cjs",
-    "size": 8019,
-    "sha256": "7365f909d49fea6770683a208d59049e4093a4ada871ab61dafc2a01283aa576"
-  },
-  {
-    "path": "desktop/icon.ico",
-    "size": 34559,
-    "sha256": "67b0660e68093d94ef6e8c9c943cc541802da550e40847952849c3acdecd4514"
-  },
-  {
-    "path": "desktop/icon.png",
-    "size": 20071,
-    "sha256": "83185fb001f1697147e7cf23835d61231b0fcb04d985e5459ec4c5baeb724bf2"
-  },
-  {
-    "path": "desktop/icon.svg",
-    "size": 593,
-    "sha256": "d0da13407355ecf439b6096d24c1a262c970a1be0c21cb748c09e1e0a8133e76"
-  },
-  {
-    "path": "desktop/image-assets.cjs",
-    "size": 3345,
-    "sha256": "c544610ec0a0a9e1ed1332f03ddd9e927e552b10cc1bdf212c4e7b02362c000e"
-  },
-  {
-    "path": "desktop/image-assets.test.cjs",
-    "size": 2692,
-    "sha256": "f12d21de77acd5c40a2ccc9dced0cd9ca34f0f5dd41e1734e463b8d6b38f9312"
-  },
-  {
-    "path": "desktop/image-refresh-qa.cjs",
-    "size": 4229,
-    "sha256": "f875680cb6441aba3bf46d3583d4eb02cd6e805dac139b4e02c83c23bc11cc00"
-  },
-  {
-    "path": "desktop/inline-qa.cjs",
-    "size": 11863,
-    "sha256": "13130bfa1f40912e51a2f5a5697f051d20f5aa5555a2e8235fd60bb0460538de"
-  },
-  {
-    "path": "desktop/inline-tools.js",
-    "size": 4968,
-    "sha256": "f525fce9614e527ba6c94c56b489e13d37b28f35565f863faba7636415450062"
-  },
-  {
-    "path": "desktop/inspector-qa.cjs",
-    "size": 10645,
-    "sha256": "157211d9c46bb0aac87fefe44e54ebd0f8ce0862a1f77d4fcb11ff637a08cb84"
-  },
-  {
-    "path": "desktop/main.cjs",
-    "size": 35072,
-    "sha256": "2d0673f74e83185c98933c924d44ecb237de7dc806465ceee66f0d70da341f22"
-  },
-  {
-    "path": "desktop/maixcam/maixcam_server.py",
-    "size": 5854,
-    "sha256": "59892956e09c41ff11a191652435bc524f889363b784a1d576b7af169e89f507"
-  },
-  {
-    "path": "desktop/maixcam-capture.cjs",
-    "size": 13943,
-    "sha256": "d443bd00da81d2ca5b94b110c32771c66e0778b64d548ad1f4330a01e76b9c3b"
-  },
-  {
-    "path": "desktop/maixcam-capture.test.cjs",
-    "size": 5930,
-    "sha256": "2460e0cada93c6f2e68eb3300d084062d6b1da998a47d4f39d35fbd041cc3f1b"
-  },
-  {
-    "path": "desktop/maixcam.js",
-    "size": 5103,
-    "sha256": "9aea54ec6bc274c5fc2b86cd07531749a98d00d7d1556d476bd9e398968dcc40"
-  },
-  {
-    "path": "desktop/model-designer-qa.cjs",
-    "size": 20989,
-    "sha256": "8da2841c42134eb7e7980dc23ac6ce7c5066cb4dc2029d0ea968fa41a0cf5aa9"
-  },
-  {
-    "path": "desktop/model-designer.css",
-    "size": 23728,
-    "sha256": "b5c9fc98dbd0fd18cf55b371129d1b1ad94f76ed445782a1d78a5d17122a3588"
-  },
-  {
-    "path": "desktop/model-designer.js",
-    "size": 39347,
-    "sha256": "3b089fe35614f42da05bb61a858f7717ba6c58809995fbc9cea5c6aef03f05e7"
-  },
-  {
-    "path": "desktop/model-export-qa.cjs",
-    "size": 9636,
-    "sha256": "49d19203fdf0ec9b3bf0231836ce45be26966b0bbd65f3491b2652a5407541e2"
-  },
-  {
-    "path": "desktop/model-geometry.js",
-    "size": 1213,
-    "sha256": "bd4ebecf5a27a3cfe38d4b38461e2980ceabe75c0cd5cbe24f3fadf9293c9c53"
-  },
-  {
-    "path": "desktop/model-geometry.test.cjs",
-    "size": 854,
-    "sha256": "74c7a7861152fcd0e423677efcb94b35e8a8918215895a853a6e4117e2860515"
-  },
-  {
-    "path": "desktop/model-graph-qa.cjs",
-    "size": 27444,
-    "sha256": "f05528bbb5b09f8add23e5eae0abf529dc6a25f7a3681214b0e99bd6824cb468"
-  },
-  {
-    "path": "desktop/model-graph.js",
-    "size": 11935,
-    "sha256": "8783f8b01c313e393086da9a9ce7dac2feef07889144f9964192ce57368968f0"
-  },
-  {
-    "path": "desktop/model-graph.test.cjs",
-    "size": 1730,
-    "sha256": "635e665691d41581fb2e348b49263416c85451813c61e33cc870e0d60ca8a401"
-  },
-  {
-    "path": "desktop/model-help.js",
-    "size": 8414,
-    "sha256": "043ee0aa2b28121dc1a00c7383871d7833e72ae3e25d40bb5e4a22396912ce29"
-  },
-  {
-    "path": "desktop/model-space.js",
-    "size": 16761,
-    "sha256": "ca8b46097bd1266b167190b4c8950f7aff02de063a354424ddaa03e2ab9f23b6"
-  },
-  {
-    "path": "desktop/model-space.test.cjs",
-    "size": 2764,
-    "sha256": "6f57b2f6987ef64cddaf50167091aef4bcdf22b59c11984144710de0918031fa"
-  },
-  {
-    "path": "desktop/model-terms.js",
-    "size": 7923,
-    "sha256": "50bc86100e2d1902d6c45a7cc2a2b29f95c9776060fefd33435c5fef275126b3"
-  },
-  {
-    "path": "desktop/model-terms.test.cjs",
-    "size": 3890,
-    "sha256": "a9c4daf5227843ca1e51f9c4a8b2b7a4173994125e2698df3c7eb65d0957a02a"
-  },
-  {
-    "path": "desktop/occlusion-qa.cjs",
-    "size": 4887,
-    "sha256": "6f3578b5d77306303b0af20149429d4d4d1afed6882362ab3245ca827f0c9a41"
-  },
-  {
-    "path": "desktop/package-lock.json",
-    "size": 5880,
-    "sha256": "40ce753d0f8c28d427d85ff5ea23b71a901fe1f5fa70635b7fddbd44583ad468"
-  },
-  {
-    "path": "desktop/package-qa.cjs",
-    "size": 6743,
-    "sha256": "cc3b90c1f73d534c89469835ed7941dcc53f86d62e99148457a8f5af3d528414"
-  },
-  {
-    "path": "desktop/package.json",
-    "size": 3127,
-    "sha256": "c4325fc0434b92cbdcdb7f847112af61475bd06900d0778a8fdc2e90450e5555"
-  },
-  {
-    "path": "desktop/pages-qa.cjs",
-    "size": 7381,
-    "sha256": "5f30e5d59fae9166625ad2e6a93eca6041429a0ccbc08872acf1f8e6e29bd976"
-  },
-  {
-    "path": "desktop/pose-photo-qa.cjs",
-    "size": 7232,
-    "sha256": "4b77d421bf5243e9c6299d93883e4f9010effa4dd2f4f012c28f3907557dbffc"
-  },
-  {
-    "path": "desktop/pose-reference-assets.test.cjs",
-    "size": 1546,
-    "sha256": "61c17a3f69ab71634ee5211df0c3bca957644c50e82a33331fbaa70b63584ecb"
-  },
-  {
-    "path": "desktop/pose-regression.test.cjs",
-    "size": 12033,
-    "sha256": "c168c522445ab36fd8380d9f80d66a6a544060f7bb60cf36c1816fe9d0d56dba"
-  },
-  {
-    "path": "desktop/preload.cjs",
-    "size": 2848,
-    "sha256": "d74277556aae47986f4f5281dcf550c305cb7ec3feafb311a5610506f3f1f27e"
-  },
-  {
-    "path": "desktop/project-storage-qa.cjs",
-    "size": 10489,
-    "sha256": "7e487eae392e6f9fa886b9d60b1c943168e2e6909a09ae89e4bbe8f18e8f9dc7"
-  },
-  {
-    "path": "desktop/project-storage.js",
-    "size": 10077,
-    "sha256": "5418eb2783e284279c7248f78a39c4797e92503a92d9d2bd59964de680434b4c"
-  },
-  {
-    "path": "desktop/project-transfer.js",
-    "size": 3785,
-    "sha256": "877fdbcd881566f70404b9684081702aa3c87f9f35cd8de25c306be4567fd4db"
-  },
-  {
-    "path": "desktop/qa-extra.cjs",
-    "size": 6229,
-    "sha256": "d9b924995a3c17265f0c8afab1fbf74add50211b1c979023147829871a967788"
-  },
-  {
-    "path": "desktop/recycle-assets.cjs",
-    "size": 971,
-    "sha256": "271c58137685312fa54c9d57d6383d76f92cf905c7350763351dde995e9dd0ee"
-  },
-  {
-    "path": "desktop/recycle-assets.test.cjs",
-    "size": 1225,
-    "sha256": "7cb095ca566e4214f580d1d11c65d36c8ee952b599d285a5a8f91f4ec09defc5"
-  },
-  {
-    "path": "desktop/release-regression.test.cjs",
-    "size": 3561,
-    "sha256": "a3ea22851658e2a4e79dfb7132829b59261723aaa9d94f674e49b67f741cd02f"
-  },
-  {
-    "path": "desktop/save-advance-qa.cjs",
-    "size": 11944,
-    "sha256": "902202cdf1ae54f1d60a91c30aa949569268e8621a9825d94bff4a5a30dda261"
-  },
-  {
-    "path": "desktop/shapes-qa.cjs",
-    "size": 5110,
-    "sha256": "ed71a65ed89a2ed136b8a36b0fe846cffe9fbc80c1d216945d13ae2a96c5e4e1"
-  },
-  {
-    "path": "desktop/split-counts-qa.cjs",
-    "size": 4662,
-    "sha256": "21ffcc171b2eeb5f7f78f7f36551f922d65c4098b7b8a4973729858ca5077b65"
-  },
-  {
-    "path": "desktop/split-counts.test.cjs",
-    "size": 7060,
-    "sha256": "7b087b81be8408526cbb924e59dc5119a6f41e2136feeea0505fa27157508e4b"
-  },
-  {
-    "path": "desktop/studio-qa.cjs",
-    "size": 8847,
-    "sha256": "0f7a97fdf1c71a1ad2b9566c49c63525a21ed6afe3950160bed6ef5f3ff211b8"
-  },
-  {
-    "path": "desktop/studio.css",
-    "size": 58361,
-    "sha256": "93e6357ac25731076824e2a42915a561ed96ef0e91bcaee11a3942d29eda93b8"
-  },
-  {
-    "path": "desktop/studio.html",
-    "size": 74564,
-    "sha256": "86b825707c81fead512672fbfd0b61cc11a0f2b3f649ef4966ccd98ed99231ca"
-  },
-  {
-    "path": "desktop/studio.js",
-    "size": 87582,
-    "sha256": "39303d0211112c53d023748736a6405bbf24ba540ae9d5e930ef331548d38a8c"
-  },
-  {
-    "path": "desktop/traincheck-qa.cjs",
-    "size": 4213,
-    "sha256": "bbf74d85c173f51933ed758dca696ab7adaeaecce60c8e50056263d841ce1b8a"
-  },
-  {
-    "path": "desktop/training-eta-qa.cjs",
-    "size": 6030,
-    "sha256": "5d636bc50d5c110a65b3f44c0c72fd829f75c1a765c1e414b52199916af4ac0b"
-  },
-  {
-    "path": "desktop/training-progress.test.cjs",
-    "size": 1918,
-    "sha256": "446b99fd78debdf4a1e5eadceb7ec3563d8d4725cca6056691cd932a23ea6585"
-  },
-  {
-    "path": "desktop/validation-video-qa.cjs",
-    "size": 3339,
-    "sha256": "2871c01ff098b401dd8c9d72bd59a3a015ad21b62110305ad770bc4758ea5a47"
-  },
-  {
-    "path": "desktop/video-import-qa.cjs",
-    "size": 7861,
-    "sha256": "bc5fde7d1a6a14c2b869647bfb6e3c067d56c6aea95391e7b6110b189f6a2216"
-  },
-  {
-    "path": "desktop/video-pose-qa.cjs",
-    "size": 11214,
-    "sha256": "d7d97542b84bc1eeb8785668f5231f8a7ec009d436a53ec4d7a852aeac11548e"
-  },
-  {
-    "path": "desktop/video-review-qa.cjs",
-    "size": 19604,
-    "sha256": "ffd3f2159933dccbf04ba6576f2caaa89275670f0b3176a5f4639032c49328b1"
-  },
-  {
-    "path": "desktop/video-selection.js",
-    "size": 926,
-    "sha256": "dd4909c668485626d80960bc46c24cc498e831dfe4f13822c049568598655afb"
-  },
-  {
-    "path": "desktop/video-tracking-fixture.py",
-    "size": 798,
-    "sha256": "1dd0c415f01efa8497b2330e89a605825d9eed31a5592d6f3250aa693b785ee0"
-  },
-  {
-    "path": "desktop/video-tracking-qa.cjs",
-    "size": 282,
-    "sha256": "043176afeeec4e466f9e3a534ee4f080bfd7fa3ab5e59c76f1ac55e8a1d1d3db"
-  },
-  {
-    "path": "desktop/video-tracking.js",
-    "size": 33374,
-    "sha256": "1d9790c7f499775d427ae3263593c95e90956d74bda6df6ea1838f95251aa826"
-  },
-  {
-    "path": "desktop/workflow-tools.js",
-    "size": 18499,
-    "sha256": "092617c6621fca9a9ded75473734bd22ea036d97040e9a56c53ffba3fb0547c3"
+    "size": 14410,
+    "sha256": "d1d776f59615ca59aeb94f127f7c6b1607aa1d8cd1367787a657f832697b014e"
   },
   {
     "path": "LICENSE",
@@ -511,23 +121,8 @@
   },
   {
     "path": "README.md",
-    "size": 15445,
-    "sha256": "251280171b35bb480410a9e37c26a3e63a5244d42c84a1390f2f2b512159b0d4"
-  },
-  {
-    "path": "setup-linux.sh",
-    "size": 1288,
-    "sha256": "122d4b901bf1fd366326e88a53d885118c2a577bf6606112ec85638506bf69b6"
-  },
-  {
-    "path": "setup-windows.ps1",
-    "size": 987,
-    "sha256": "7832ed190a3418607c16ccb90e3f265f890deec2ddfcceca621c20c098b3edb9"
-  },
-  {
-    "path": "start.sh",
-    "size": 391,
-    "sha256": "270ba189be03f459d362c4e92e80ebe5ff24ce43283269c7c6f10757a4e40ddd"
+    "size": 15531,
+    "sha256": "9dae8a052cf074a4e0a19137806f9bd68622c5d34f01d9c0e7a384c823afa8cf"
   },
   {
     "path": "THIRD_PARTY_NOTICES.md",
@@ -598,6 +193,51 @@
     "path": "X-AnyLabeling/.pre-commit-config.yaml",
     "size": 1725,
     "sha256": "4726315c68a94b11d2536fdf57f1f28e8a2ac20bdda3add008eb65a94afd8097"
+  },
+  {
+    "path": "X-AnyLabeling/CHANGELOG.md",
+    "size": 62850,
+    "sha256": "882a7fd3846ec02de4611d57d83919a47d340c525e6737ea9d1b4591217bd92f"
+  },
+  {
+    "path": "X-AnyLabeling/CITATION.cff",
+    "size": 370,
+    "sha256": "f222d8c08f963daa9e841d2a5919f67eddf09f101eaabca8bf504f95e2cb0a20"
+  },
+  {
+    "path": "X-AnyLabeling/CLA.md",
+    "size": 1573,
+    "sha256": "1e975d2d7495d8d856f44771f6992ce83b82a67d0d196845f692a4b6babf84ae"
+  },
+  {
+    "path": "X-AnyLabeling/CONTRIBUTING.md",
+    "size": 3969,
+    "sha256": "87cf5961ac8f410db9f12aeb9f3b01448ad58f1097082826f6f04b046e63f4e7"
+  },
+  {
+    "path": "X-AnyLabeling/LICENSE",
+    "size": 35823,
+    "sha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
+  },
+  {
+    "path": "X-AnyLabeling/MANIFEST.in",
+    "size": 145,
+    "sha256": "5dfe7bdd213bd637b9bc1a8b7bc52bf59081986638ed89bdceb0d64df033f4b9"
+  },
+  {
+    "path": "X-AnyLabeling/README.md",
+    "size": 11612,
+    "sha256": "025dd60359538f09ac2e9e40be93e7d64a64f62062eaee931d31c3ddf43cc560"
+  },
+  {
+    "path": "X-AnyLabeling/README_zh-CN.md",
+    "size": 11393,
+    "sha256": "5b056751016baa9d3b3003ea5250743ec180b8ca59b422ecdf9a641b54ce75e5"
+  },
+  {
+    "path": "X-AnyLabeling/SECURITY.md",
+    "size": 1029,
+    "sha256": "f12c74d8609927cc94d488281014c8209956c8f45d40f4c8f9b0da581f40a41b"
   },
   {
     "path": "X-AnyLabeling/anylabeling/__init__.py",
@@ -2615,6 +2255,11 @@
     "sha256": "9a7ee61174e491e2306bb3f85e563c2fc99a57d0b8bb413a687901f733fd956a"
   },
   {
+    "path": "X-AnyLabeling/anylabeling/resources/pose_examples/README.md",
+    "size": 970,
+    "sha256": "d61a99b9206ed92f896edac7102608eca7811822e7727ad63d76a0ac2d696784"
+  },
+  {
     "path": "X-AnyLabeling/anylabeling/resources/pose_examples/dog24-examples.json",
     "size": 24171,
     "sha256": "b0e219385d8140e4bd3274015ce32813d9af8e7380017283f72581ecfeaeab12"
@@ -2628,11 +2273,6 @@
     "path": "X-AnyLabeling/anylabeling/resources/pose_examples/n02108000_2172.jpg",
     "size": 46804,
     "sha256": "b2f5107e13bcafde50424229ea7d19cae0ff157143d859d1cdcd2e7865b14b71"
-  },
-  {
-    "path": "X-AnyLabeling/anylabeling/resources/pose_examples/README.md",
-    "size": 970,
-    "sha256": "d61a99b9206ed92f896edac7102608eca7811822e7727ad63d76a0ac2d696784"
   },
   {
     "path": "X-AnyLabeling/anylabeling/resources/resources.py",
@@ -3575,11 +3215,6 @@
     "sha256": "0df6bc535c63f78d2b426b96bd24bf5b2f2bb1d6d76419d81bd4a770b0a88567"
   },
   {
-    "path": "X-AnyLabeling/anylabeling/services/auto_labeling/visualgd/model/csrc/cuda_version.cu",
-    "size": 147,
-    "sha256": "c571229bc951b4823d9d7524ae09ca9d3264752fbde51e7bbc429115bd4e15d7"
-  },
-  {
     "path": "X-AnyLabeling/anylabeling/services/auto_labeling/visualgd/model/csrc/MsDeformAttn/ms_deform_attn.h",
     "size": 1946,
     "sha256": "647961179ce19b55ab00dbdb4a7e5494f4770d9dd68b4f31d8b3a2b511605d45"
@@ -3608,6 +3243,11 @@
     "path": "X-AnyLabeling/anylabeling/services/auto_labeling/visualgd/model/csrc/MsDeformAttn/ms_deform_im2col_cuda.cuh",
     "size": 56020,
     "sha256": "1d70465589fb3eb70b7d842bcfe293ccc9b2dc85b73850c06902697b42571f7a"
+  },
+  {
+    "path": "X-AnyLabeling/anylabeling/services/auto_labeling/visualgd/model/csrc/cuda_version.cu",
+    "size": 147,
+    "sha256": "c571229bc951b4823d9d7524ae09ca9d3264752fbde51e7bbc429115bd4e15d7"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/auto_labeling/visualgd/model/csrc/vision.cpp",
@@ -4116,8 +3756,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/auto_training/ultralytics/worker.py",
-    "size": 21197,
-    "sha256": "21a7ffbfa1f976a85c15dbd5965947c5061398ba68154cc9aae2b7c7ff9dfaf9"
+    "size": 21755,
+    "sha256": "ece445909f050dbf209161e927716ca3b3dce799222ded96e107448a67d1d32e"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/updates/__init__.py",
@@ -4146,18 +3786,18 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/dataset_split.py",
-    "size": 19600,
-    "sha256": "d4d6ac162a4a415efc485c4a9b63db6fdc68e3900d21cdb66bc715487ae89e9c"
+    "size": 21639,
+    "sha256": "3bcd9f05a594cdabd6433ba56ff35a95790b2d0c7dbf00c5e65214cf677c56ec"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/desktop.py",
-    "size": 6429,
-    "sha256": "8bc1b33f9febb29ef69038f3a61d11bda88b84e89787acdbccf9def9ad2b1496"
+    "size": 7061,
+    "sha256": "0d4ee20c3b740944042a967dd27eb604f7dd5ec81e4d0986651a305d40771f57"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/import_data.py",
-    "size": 4589,
-    "sha256": "375d11c27975dddde0bbf5fdcf50efb207bc473f0eb9e60042f36bae3a2d7123"
+    "size": 4541,
+    "sha256": "1b8f5045acd22f6c35cdfd46f1f34d3a139c2a22f4070a56860fe60c9100e49a"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/model_design/__init__.py",
@@ -4191,13 +3831,13 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/model_export.py",
-    "size": 21334,
-    "sha256": "b4f26196b333c9eb154b4d9b3a21887d8028d08580a048692023de19f82d263e"
+    "size": 25241,
+    "sha256": "0b28625243a7ed2bd97795575a95136dea2a75713410468f99a245be7c83ffe3"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/predict.py",
-    "size": 6861,
-    "sha256": "950affc98260dc53f67b4c6f51ed4515b826889bcccb2fb2725d9c31a4770a44"
+    "size": 7706,
+    "sha256": "f4fc8a8b76b64a7602cd3c64c454c620096730ca58007ec3e6e5b182b684ec70"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/presets.py",
@@ -4206,8 +3846,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/project.py",
-    "size": 26111,
-    "sha256": "6d6868647dc7e22fbaaa9359fa11d37a7cb5f2f7a9d9578828d4013321cb3682"
+    "size": 30835,
+    "sha256": "38dbdd6f994246e1884e1bb45a6a83c4d59ffd9aca5b2a7c123261c8e96d3700"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/project_storage.py",
@@ -4226,8 +3866,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/snapshot_store.py",
-    "size": 10894,
-    "sha256": "92ab1be110c5088b16e4ae74254d90152d40c32cea419bb131ebdee5f020b601"
+    "size": 13817,
+    "sha256": "8202880132e5b712a3f73453ae4f6df1c80c13ce7b9807b2dbac3d484698530b"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/tracking.py",
@@ -4236,18 +3876,18 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/training_weights.py",
-    "size": 5581,
-    "sha256": "57bb239fa71d3e757464d279c6862c035344e7e8cf0803597e743adaba4a3a26"
+    "size": 5478,
+    "sha256": "3569e355b1b065f88c8ab45a6ae1d9dff8b2169e41e2a84a5c2506fe9029b992"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/validate.py",
-    "size": 17158,
-    "sha256": "65e12e40b9f1534085b99bdb7f21da55f44aad88514cf33d5413985953d0e9d1"
+    "size": 21769,
+    "sha256": "68f0e3d90fc0418d12ce27928d4c684d2d03fcd5ba688b508a5a8743c5912799"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/validate_worker.py",
-    "size": 1455,
-    "sha256": "36cce3991ff1f95bf98f0c4457df1dd44dd6416022a86bbdc8e89de1340a5469"
+    "size": 1493,
+    "sha256": "819416a08badb9e5e705c1ad3ead5fa4dd53da4535ad96bffdb2c798f46f05ae"
   },
   {
     "path": "X-AnyLabeling/anylabeling/services/workflow/video.py",
@@ -4376,8 +4016,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/labeling/label_converter.py",
-    "size": 92810,
-    "sha256": "4aed265e19fd0d31be1c8bdca9e9eb5d6fb23f14c1c88cedc66dbf2590bc4362"
+    "size": 93312,
+    "sha256": "de4be4be41a9d9924727cc103dbae7f188325da033a0a0bf28b80934fe391a7c"
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/labeling/label_file.py",
@@ -4996,8 +4636,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/workflow/desktop_controller.py",
-    "size": 42081,
-    "sha256": "b2ac6464da979b7d3c4486b02db832bdf51e80a8da3ad38f362af5904b29cc2d"
+    "size": 44449,
+    "sha256": "956dfac494983be192bc83e5be950a1e9355137ac36ebf1f8d266074b8ff3144"
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/workflow/electron_bridge.py",
@@ -5006,8 +4646,8 @@
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/workflow/export_job.py",
-    "size": 6415,
-    "sha256": "e65e221f68faef8537a00a02d60085ada1385e2d67178545cd87a3f18cdb3cff"
+    "size": 7010,
+    "sha256": "7e291bd768483c791be3ab86f41907ad30352f823ef118cf7018c11e1c36f9f0"
   },
   {
     "path": "X-AnyLabeling/anylabeling/views/workflow/inline_tools.py",
@@ -5050,6 +4690,36 @@
     "sha256": "0ab78a4b37c7a0ba62d516e7ec760005d5927c48466a7d327404b7f4e4ef93cb"
   },
   {
+    "path": "X-AnyLabeling/assets/MOT/det.txt",
+    "size": 53920,
+    "sha256": "6afa0390108317e140c6f15ae7a331db1c3c0a11bbf0ea16c2aba00fec9e9391"
+  },
+  {
+    "path": "X-AnyLabeling/assets/MOT/gt.txt",
+    "size": 44654,
+    "sha256": "af201548158380eb25e87d56d30bab738fa318c5d03fe967335208c54442332f"
+  },
+  {
+    "path": "X-AnyLabeling/assets/MOT/seqinfo.ini",
+    "size": 113,
+    "sha256": "1d636b3b111fd6f2b769fdb081f846eca2ccc31ca9efeebaa85f3140aef1c848"
+  },
+  {
+    "path": "X-AnyLabeling/assets/ODVG/label_map.json",
+    "size": 1335,
+    "sha256": "d52f691410f2286161799879f4d9d58487b7bb105c72f0d322f05d82ba94975f"
+  },
+  {
+    "path": "X-AnyLabeling/assets/ODVG/od.json",
+    "size": 6071,
+    "sha256": "e3b8cf7e3679f229e5377563ee997458f96769fa6ef9fc4aaa947fcfbc02310a"
+  },
+  {
+    "path": "X-AnyLabeling/assets/attributes.json",
+    "size": 724,
+    "sha256": "853fbc5fb562e6ae1f3f9c575da871c2b767875100cd6dce37ac527e57a49df7"
+  },
+  {
     "path": "X-AnyLabeling/assets/attributes/person_attributes.json",
     "size": 848,
     "sha256": "6bb0c2fb0579cc388878fd6fb4fc3809647a648136afe0666aea2f5b776a2660"
@@ -5058,11 +4728,6 @@
     "path": "X-AnyLabeling/assets/attributes/vehicle_attributes.json",
     "size": 479,
     "sha256": "a58bd94341d5bb978d9ba4be8cc0686c0909858c994e4f4a2ac3d9918f707e3b"
-  },
-  {
-    "path": "X-AnyLabeling/assets/attributes.json",
-    "size": 724,
-    "sha256": "853fbc5fb562e6ae1f3f9c575da871c2b767875100cd6dce37ac527e57a49df7"
   },
   {
     "path": "X-AnyLabeling/assets/classes.txt",
@@ -5078,6 +4743,16 @@
     "path": "X-AnyLabeling/assets/compare_view/visible/LLVIP-test-190001.jpg",
     "size": 138063,
     "sha256": "f4987f4c0bb2746868265c0ba13f8fa3ad020ae180b132df98adf111250799eb"
+  },
+  {
+    "path": "X-AnyLabeling/assets/demo.jpg",
+    "size": 518632,
+    "sha256": "22845b1cdeb18f67d6e362c0fe707a3dc8c55915275218edc5ddc3417d9be8f2"
+  },
+  {
+    "path": "X-AnyLabeling/assets/demo.json",
+    "size": 30205,
+    "sha256": "24e7a52e9c7267c39be4d8845fee41bd0c14e4d2c8ea1e9715f322bb83a10d53"
   },
   {
     "path": "X-AnyLabeling/assets/demo/demo_depth.jpg",
@@ -5175,24 +4850,14 @@
     "sha256": "6a2597fcaa974d1bb076d222c976a59965f599c28d3e53c35018cc7de02ea205"
   },
   {
-    "path": "X-AnyLabeling/assets/demo.jpg",
-    "size": 518632,
-    "sha256": "22845b1cdeb18f67d6e362c0fe707a3dc8c55915275218edc5ddc3417d9be8f2"
-  },
-  {
-    "path": "X-AnyLabeling/assets/demo.json",
-    "size": 30205,
-    "sha256": "24e7a52e9c7267c39be4d8845fee41bd0c14e4d2c8ea1e9715f322bb83a10d53"
-  },
-  {
     "path": "X-AnyLabeling/assets/demo_video.mp4",
     "size": 1387289,
     "sha256": "2889085278e9562c68a10d44788b61ee7132372782486ec4f29c5d7c6e747200"
   },
   {
-    "path": "X-AnyLabeling/assets/labels/demo.txt",
-    "size": 3962,
-    "sha256": "13a8be72ad3d57de84d90ada3c11e2fc2084a230f3902a6b1b604c2a6bcc017b"
+    "path": "X-AnyLabeling/assets/labelTxt/demo_obb.txt",
+    "size": 95730,
+    "sha256": "9d40b0fc003c1c6bffc1f3304637c5f5edbfb3e95bdfa08867700f72f11fb509"
   },
   {
     "path": "X-AnyLabeling/assets/labels.txt",
@@ -5200,9 +4865,9 @@
     "sha256": "ee35389f1e66d2751eed4d69868f33d672ad44091de79e006e1af8db64cbe2cc"
   },
   {
-    "path": "X-AnyLabeling/assets/labelTxt/demo_obb.txt",
-    "size": 95730,
-    "sha256": "9d40b0fc003c1c6bffc1f3304637c5f5edbfb3e95bdfa08867700f72f11fb509"
+    "path": "X-AnyLabeling/assets/labels/demo.txt",
+    "size": 3962,
+    "sha256": "13a8be72ad3d57de84d90ada3c11e2fc2084a230f3902a6b1b604c2a6bcc017b"
   },
   {
     "path": "X-AnyLabeling/assets/mask_color_map.json",
@@ -5225,29 +4890,14 @@
     "sha256": "f21d0f5c837002cba12fea15de6a8b4ae46c99fbfe4d6b36d35065b055ae5694"
   },
   {
-    "path": "X-AnyLabeling/assets/MOT/det.txt",
-    "size": 53920,
-    "sha256": "6afa0390108317e140c6f15ae7a331db1c3c0a11bbf0ea16c2aba00fec9e9391"
+    "path": "X-AnyLabeling/assets/onnx_ioshots/Gold_s_pre_dist.png",
+    "size": 5572,
+    "sha256": "afdb6f8ef052c72656ea82d8cc01d7db03115d80589ace431e983aaecef868b3"
   },
   {
-    "path": "X-AnyLabeling/assets/MOT/gt.txt",
-    "size": 44654,
-    "sha256": "af201548158380eb25e87d56d30bab738fa318c5d03fe967335208c54442332f"
-  },
-  {
-    "path": "X-AnyLabeling/assets/MOT/seqinfo.ini",
-    "size": 113,
-    "sha256": "1d636b3b111fd6f2b769fdb081f846eca2ccc31ca9efeebaa85f3140aef1c848"
-  },
-  {
-    "path": "X-AnyLabeling/assets/ODVG/label_map.json",
-    "size": 1335,
-    "sha256": "d52f691410f2286161799879f4d9d58487b7bb105c72f0d322f05d82ba94975f"
-  },
-  {
-    "path": "X-AnyLabeling/assets/ODVG/od.json",
-    "size": 6071,
-    "sha256": "e3b8cf7e3679f229e5377563ee997458f96769fa6ef9fc4aaa947fcfbc02310a"
+    "path": "X-AnyLabeling/assets/onnx_ioshots/Unet_resnext50_32x4d.png",
+    "size": 5378,
+    "sha256": "25a88bb8535367374dba0b684e3344c86e2968e9173e409e58a6cc123f40986d"
   },
   {
     "path": "X-AnyLabeling/assets/onnx_ioshots/bria-rmbg-1.4.png",
@@ -5323,11 +4973,6 @@
     "path": "X-AnyLabeling/assets/onnx_ioshots/gelan-c.png",
     "size": 12715,
     "sha256": "51d947f3b6f7889e1d94af81846623b5f24bcd2d46978d9648ce33586871fa76"
-  },
-  {
-    "path": "X-AnyLabeling/assets/onnx_ioshots/Gold_s_pre_dist.png",
-    "size": 5572,
-    "sha256": "afdb6f8ef052c72656ea82d8cc01d7db03115d80589ace431e983aaecef868b3"
   },
   {
     "path": "X-AnyLabeling/assets/onnx_ioshots/groundingdino_swinb_cogcoor_quant.png",
@@ -5438,11 +5083,6 @@
     "path": "X-AnyLabeling/assets/onnx_ioshots/u_rtdetr_x.png",
     "size": 5610,
     "sha256": "678fdf4a79eb4460cf8e0c1ba281fa0c0175671f738bf152a9c15b4245fbe06a"
-  },
-  {
-    "path": "X-AnyLabeling/assets/onnx_ioshots/Unet_resnext50_32x4d.png",
-    "size": 5378,
-    "sha256": "25a88bb8535367374dba0b684e3344c86e2968e9173e409e58a6cc123f40986d"
   },
   {
     "path": "X-AnyLabeling/assets/onnx_ioshots/yolo11s-cls.png",
@@ -5658,6 +5298,11 @@
     "path": "X-AnyLabeling/assets/ppocr/ppocr-kie/ppocr_kie.json",
     "size": 13504,
     "sha256": "e3232906bb7c6cc1bb3919bc92242739fd57388ddf00d7edf6f4ba7e9b9f43b8"
+  },
+  {
+    "path": "X-AnyLabeling/assets/ppocr/ppocr-rec/Label.txt",
+    "size": 9360,
+    "sha256": "f48b9ddaaba61563a6ad736de2f0ffb9b1a7acfaed766f4b8a3a81863ec5c332"
   },
   {
     "path": "X-AnyLabeling/assets/ppocr/ppocr-rec/crop_img/zh_val_0_crop_0.jpg",
@@ -6015,11 +5660,6 @@
     "sha256": "a070fbeb03e6cbd63a4af2d167dbb54172c55661a4eec586386ed33dfc940ef8"
   },
   {
-    "path": "X-AnyLabeling/assets/ppocr/ppocr-rec/Label.txt",
-    "size": 9360,
-    "sha256": "f48b9ddaaba61563a6ad736de2f0ffb9b1a7acfaed766f4b8a3a81863ec5c332"
-  },
-  {
     "path": "X-AnyLabeling/assets/ppocr/ppocr-rec/rec_gt.txt",
     "size": 3853,
     "sha256": "508345679155958d21eafba2369f6818873e44b8223fd06d3ce506173e1ff143"
@@ -6230,26 +5870,6 @@
     "sha256": "010d301bb826f2da7d6da80de1073d86983cd3a3b1a958d4f2f424f0a937105a"
   },
   {
-    "path": "X-AnyLabeling/CHANGELOG.md",
-    "size": 62850,
-    "sha256": "882a7fd3846ec02de4611d57d83919a47d340c525e6737ea9d1b4591217bd92f"
-  },
-  {
-    "path": "X-AnyLabeling/CITATION.cff",
-    "size": 370,
-    "sha256": "f222d8c08f963daa9e841d2a5919f67eddf09f101eaabca8bf504f95e2cb0a20"
-  },
-  {
-    "path": "X-AnyLabeling/CLA.md",
-    "size": 1573,
-    "sha256": "1e975d2d7495d8d856f44771f6992ce83b82a67d0d196845f692a4b6babf84ae"
-  },
-  {
-    "path": "X-AnyLabeling/CONTRIBUTING.md",
-    "size": 3969,
-    "sha256": "87cf5961ac8f410db9f12aeb9f3b01448ad58f1097082826f6f04b046e63f4e7"
-  },
-  {
     "path": "X-AnyLabeling/docs/en/chatbot.md",
     "size": 5687,
     "sha256": "e9ff9f33e13412d7cd891ee5472904f20f1eae9cbd975180695acd4e819d170f"
@@ -6380,6 +6000,11 @@
     "sha256": "e1d464cf4ffc9ab72953cfc3cbc485f4ac5619f51c70c169137bd4ea6272db84"
   },
   {
+    "path": "X-AnyLabeling/examples/classification/image-level/README.md",
+    "size": 2285,
+    "sha256": "6cf6b7de7f1af91e2fe56c613acc793a4cfc4d28e55af70fb9bdebcb0571e08f"
+  },
+  {
     "path": "X-AnyLabeling/examples/classification/image-level/fruit_flags.txt",
     "size": 98,
     "sha256": "981bb026ca48cdd090609da4b60beea34eb6f3504781c290063405657cf66db7"
@@ -6388,11 +6013,6 @@
     "path": "X-AnyLabeling/examples/classification/image-level/logo_flags.txt",
     "size": 17,
     "sha256": "b7dfda1e8210fa587b8b9d9de4ded09d19e497c6cd8e0630bc4862747e4f36c9"
-  },
-  {
-    "path": "X-AnyLabeling/examples/classification/image-level/README.md",
-    "size": 2285,
-    "sha256": "6cf6b7de7f1af91e2fe56c613acc793a4cfc4d28e55af70fb9bdebcb0571e08f"
   },
   {
     "path": "X-AnyLabeling/examples/classification/image-level/sources/multi-class/apple.jpg",
@@ -6440,6 +6060,11 @@
     "sha256": "51651e1b6f492dee6d1c783797e91ee972bdb072faf204efa7526eda723629d4"
   },
   {
+    "path": "X-AnyLabeling/examples/classification/shape-level/README.md",
+    "size": 4360,
+    "sha256": "03e32ccb18f51045d00db93d8f819da68baa41cf10dad5ada952f452ae9d9222"
+  },
+  {
     "path": "X-AnyLabeling/examples/classification/shape-level/attributes.json",
     "size": 428,
     "sha256": "569499147cb26316a60d382c69eedd3287cb9d65a6d86eff7e13e8a1d998eb5b"
@@ -6453,11 +6078,6 @@
     "path": "X-AnyLabeling/examples/classification/shape-level/labels.txt",
     "size": 14,
     "sha256": "bc11375bb1cd5b330f423a14f89a4a1d9bf96bb7f4a604978d4a63253cdc3b96"
-  },
-  {
-    "path": "X-AnyLabeling/examples/classification/shape-level/README.md",
-    "size": 4360,
-    "sha256": "03e32ccb18f51045d00db93d8f819da68baa41cf10dad5ada952f452ae9d9222"
   },
   {
     "path": "X-AnyLabeling/examples/classification/shape-level/sources/multi-label/worker.jpg",
@@ -6620,6 +6240,11 @@
     "sha256": "a7109d2ee504a94a20876a0c4b3135b67429db32df3d5b9e8cdb0a6ba22ed69c"
   },
   {
+    "path": "X-AnyLabeling/examples/estimation/pose_estimation/README.md",
+    "size": 2176,
+    "sha256": "540ffd6a0779da04814a3f91c7ed390d99bf6924fe148b1da8b53a629fd75710"
+  },
+  {
     "path": "X-AnyLabeling/examples/estimation/pose_estimation/labels/human-pose.txt",
     "size": 295,
     "sha256": "16019c82b50b6efe8a21569fa816d41c201ae7c63a0f36be8d15be3156ea082b"
@@ -6628,11 +6253,6 @@
     "path": "X-AnyLabeling/examples/estimation/pose_estimation/pose_classes.yaml",
     "size": 319,
     "sha256": "1379329d32c318eed32258349b1a6b95f630ae037ec80d4a7e09850bc50a2449"
-  },
-  {
-    "path": "X-AnyLabeling/examples/estimation/pose_estimation/README.md",
-    "size": 2176,
-    "sha256": "540ffd6a0779da04814a3f91c7ed390d99bf6924fe148b1da8b53a629fd75710"
   },
   {
     "path": "X-AnyLabeling/examples/estimation/pose_estimation/sources/human-pose.jpeg",
@@ -6705,14 +6325,14 @@
     "sha256": "d7b11d7d300ff3137394441150c8e0a2041ecf2fecb6ba9d42e1bf80354d0338"
   },
   {
-    "path": "X-AnyLabeling/examples/multiple_object_tracking/classes.txt",
-    "size": 10,
-    "sha256": "da880785274e7804139a0c57cc363df17f20c160234c8f107338fa84f9252ee2"
-  },
-  {
     "path": "X-AnyLabeling/examples/multiple_object_tracking/README.md",
     "size": 3740,
     "sha256": "7a40bdc0a3db9e3ff74c8be66c95cc1cb7ea2c7826ffc39376935689a72615dd"
+  },
+  {
+    "path": "X-AnyLabeling/examples/multiple_object_tracking/classes.txt",
+    "size": 10,
+    "sha256": "da880785274e7804139a0c57cc363df17f20c160234c8f107338fa84f9252ee2"
   },
   {
     "path": "X-AnyLabeling/examples/multiple_object_tracking/sources/Bangkok/Bangkok-0.jpg",
@@ -6755,6 +6375,11 @@
     "sha256": "0349b4adbd98ee82782d7abbb8649010efd558a8cc6e7c7ae64a126407588cbe"
   },
   {
+    "path": "X-AnyLabeling/examples/optical_character_recognition/key_information_extraction/README.md",
+    "size": 2116,
+    "sha256": "41d5f4205fc0cbe3114ec237581465243535a40e27d8009c7a996233bcbf37c5"
+  },
+  {
     "path": "X-AnyLabeling/examples/optical_character_recognition/key_information_extraction/ppocr-kie/class_list.txt",
     "size": 29,
     "sha256": "336dc6b796b559c696cd9c877ad3ef6e281d2330090a6f8c805af47d6db4baae"
@@ -6763,11 +6388,6 @@
     "path": "X-AnyLabeling/examples/optical_character_recognition/key_information_extraction/ppocr-kie/ppocr_kie.json",
     "size": 24803,
     "sha256": "47903b12b7c2c9b0db91eb6ed95fffab177a1d5d73b921dc9f083a6d89ae88c7"
-  },
-  {
-    "path": "X-AnyLabeling/examples/optical_character_recognition/key_information_extraction/README.md",
-    "size": 2116,
-    "sha256": "41d5f4205fc0cbe3114ec237581465243535a40e27d8009c7a996233bcbf37c5"
   },
   {
     "path": "X-AnyLabeling/examples/optical_character_recognition/key_information_extraction/sources/zh_train_0.jpg",
@@ -6790,6 +6410,11 @@
     "sha256": "6ffdff5febb1aae4352d722f1cae583286ca2d620d9f0a07a79836bd3004d7c7"
   },
   {
+    "path": "X-AnyLabeling/examples/optical_character_recognition/text_recognition/README.md",
+    "size": 2301,
+    "sha256": "a30c5a4ddc9c5fd4942c550af61a6b5a17a8409336afdc70ee64829e0128ab83"
+  },
+  {
     "path": "X-AnyLabeling/examples/optical_character_recognition/text_recognition/ppocr-rec/Label.txt",
     "size": 6258,
     "sha256": "e2b8ec243b20e2e0463499e8846caafa412302e04ef5e58c0373fb3321928788"
@@ -6798,11 +6423,6 @@
     "path": "X-AnyLabeling/examples/optical_character_recognition/text_recognition/ppocr-rec/rec_gt.txt",
     "size": 2461,
     "sha256": "68a446f21d44ed0e4d9689e78213372edf519e693b623eae0dbd6fcbff945c8d"
-  },
-  {
-    "path": "X-AnyLabeling/examples/optical_character_recognition/text_recognition/README.md",
-    "size": 2301,
-    "sha256": "a30c5a4ddc9c5fd4942c550af61a6b5a17a8409336afdc70ee64829e0128ab83"
   },
   {
     "path": "X-AnyLabeling/examples/optical_character_recognition/text_recognition/sources/demo_ocr.json",
@@ -6828,6 +6448,11 @@
     "path": "X-AnyLabeling/examples/segmentation/.data/segmentation-example.png",
     "size": 579068,
     "sha256": "3a9944ceb690e9a493683bf7d84ee13a5c22f1eb05411dd37d46560a04e33aca"
+  },
+  {
+    "path": "X-AnyLabeling/examples/segmentation/README.md",
+    "size": 6506,
+    "sha256": "cc87242399c34589be09905f30167d2bfd0094b2225686f5154ef8d9ee72eaa2"
   },
   {
     "path": "X-AnyLabeling/examples/segmentation/binary_semantic_segmentation/mask_grayscale_map.json",
@@ -6890,11 +6515,6 @@
     "sha256": "dc464d1787400a5e9622260eb7c87e0b7eb723218cc48b56e01b3c2fb51158b7"
   },
   {
-    "path": "X-AnyLabeling/examples/segmentation/README.md",
-    "size": 6506,
-    "sha256": "cc87242399c34589be09905f30167d2bfd0094b2225686f5154ef8d9ee72eaa2"
-  },
-  {
     "path": "X-AnyLabeling/examples/training/ultralytics/.data/tab_config.png",
     "size": 52560,
     "sha256": "9b397d8901f0b46210af7900bf3588ff4d0d1dee716b2b88dae499c043bb0147"
@@ -6935,14 +6555,9 @@
     "sha256": "30a8802e30779c092022485e7d56d5b92df634eb720a042e9ad0dcb130986269"
   },
   {
-    "path": "X-AnyLabeling/LICENSE",
-    "size": 35823,
-    "sha256": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
-  },
-  {
-    "path": "X-AnyLabeling/MANIFEST.in",
-    "size": 145,
-    "sha256": "5dfe7bdd213bd637b9bc1a8b7bc52bf59081986638ed89bdceb0d64df033f4b9"
+    "path": "X-AnyLabeling/packaging/README.md",
+    "size": 2878,
+    "sha256": "2f34b189fd1993e9b358dce1b34d7f45c3bb8276a4fe6c5d6018b788f79adaee"
   },
   {
     "path": "X-AnyLabeling/packaging/linux/install.sh",
@@ -6980,11 +6595,6 @@
     "sha256": "2cee038d762802f224970b3958ea33d7dd32413893dce9e501cf725c1339a533"
   },
   {
-    "path": "X-AnyLabeling/packaging/README.md",
-    "size": 2878,
-    "sha256": "2f34b189fd1993e9b358dce1b34d7f45c3bb8276a4fe6c5d6018b788f79adaee"
-  },
-  {
     "path": "X-AnyLabeling/packaging/windows/installer.iss",
     "size": 18933,
     "sha256": "9bdad1cdd181f1b25e03871c42eb7f4d14285fb98534befdf75ae538949e84b3"
@@ -6993,16 +6603,6 @@
     "path": "X-AnyLabeling/pyproject.toml",
     "size": 6962,
     "sha256": "9fb17fb9a162a29dab1eb46720c52453b13d68ac9886e7198562b497eb0286a8"
-  },
-  {
-    "path": "X-AnyLabeling/README.md",
-    "size": 11612,
-    "sha256": "025dd60359538f09ac2e9e40be93e7d64a64f62062eaee931d31c3ddf43cc560"
-  },
-  {
-    "path": "X-AnyLabeling/README_zh-CN.md",
-    "size": 11393,
-    "sha256": "5b056751016baa9d3b3003ea5250743ec180b8ca59b422ecdf9a641b54ce75e5"
   },
   {
     "path": "X-AnyLabeling/scripts/build_and_publish_pypi.sh",
@@ -7063,11 +6663,6 @@
     "path": "X-AnyLabeling/scripts/workbench_ui_check.py",
     "size": 2255,
     "sha256": "5f2f9cfb43048c7939014f9066280adf9bbcbb0d103d1c6f5ff292d7950840ac"
-  },
-  {
-    "path": "X-AnyLabeling/SECURITY.md",
-    "size": 1029,
-    "sha256": "f12c74d8609927cc94d488281014c8209956c8f45d40f4c8f9b0da581f40a41b"
   },
   {
     "path": "X-AnyLabeling/tests/__init__.py",
@@ -7146,8 +6741,8 @@
   },
   {
     "path": "X-AnyLabeling/tests/test_auto_training/test_worker.py",
-    "size": 12051,
-    "sha256": "eb81c3efe2eff794f9ce8e4168463b8f1585e1aff3bf0567105718719ef09054"
+    "size": 12558,
+    "sha256": "a2669fd5922f43ac0a22719dd5b567cfcb0467566563fc0b238638a2fd9dc9be"
   },
   {
     "path": "X-AnyLabeling/tests/test_canvas/test_brush_drawing.py",
@@ -7666,13 +7261,13 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_dataset_split.py",
-    "size": 14701,
-    "sha256": "2ffb1827a4ec39cde87fdfe896de04cb57d2b3aa4b15ca4ed26306bb351d7dec"
+    "size": 16704,
+    "sha256": "ff5b3f24488f80c499a39012431fe737d4de533a14399f88baf903dd7a89616a"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_desktop.py",
-    "size": 14650,
-    "sha256": "073c317e457cb511a87212fbaecf1c09a83985a18915b57555d9563587e0ba5a"
+    "size": 14235,
+    "sha256": "5fe82852e1fcfbbd854bacdd13e78e582f887902901b7be7db4ded71bdf382a6"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_gui.py",
@@ -7681,8 +7276,8 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_import_data.py",
-    "size": 4406,
-    "sha256": "eaf4fec41ebbf2aeca4e202193d27c62ce1bb088571ba5df60fc1a170c31c2c5"
+    "size": 5115,
+    "sha256": "e759149efddd813672478a4b0449d65fbeaae1d7d86620c4afe12c6be14f26ef"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_json_concurrency.py",
@@ -7696,8 +7291,8 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_model_export.py",
-    "size": 10626,
-    "sha256": "9913b7ea504055bb41aea787ee3a86c00deecf16e23e3585d0a57704fff2a23b"
+    "size": 14860,
+    "sha256": "b2f84edc2cc8c7e4e85cf955ecc2106cb6925960c65b62a01ca7be5e0e37a92f"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_model_geometry.py",
@@ -7711,13 +7306,13 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_predict_skip_annotated.py",
-    "size": 3795,
-    "sha256": "7957d0bf19bdb4d557f800840a9efa4683b5525788830c58026131234f119e53"
+    "size": 4984,
+    "sha256": "9b7bc75b9bc744ff5a2e6dfd723766e3d9ba413c35d81a4c8b6ea6bd62367d97"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_project.py",
-    "size": 10499,
-    "sha256": "f330eae4b18be0886e194d706a9e0884c21d7628fbcce9ed50f97a1045ff0ad8"
+    "size": 13067,
+    "sha256": "bef1a760e00a83d919051c189705f742a000b83227b44e5993d281cb0648b173"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_recycle_transfer.py",
@@ -7726,18 +7321,18 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_release_regressions.py",
-    "size": 4350,
-    "sha256": "1977074a1bd78993d5a60712756831ef10d485ef7d7719639d2935a65d185dcb"
+    "size": 4597,
+    "sha256": "a92f6d291177497ebf4b071dcd0b76a314c25314e5e8cc9fd21b81d9ad24f08c"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_snapshot_store.py",
-    "size": 6038,
-    "sha256": "4d549ab8ed4ea2c10c21aa5af8b86dd8467294ef579dc9047166e6e4314a62a1"
+    "size": 7133,
+    "sha256": "76839b981a34c88bbe62c9332de3b5730a33548a56262b9e03d768a15aec08c7"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_tracking.py",
-    "size": 13313,
-    "sha256": "2c987d0893d1b2780e82b93db869317dfe8cc093367e31e411fd7c4f6386e98b"
+    "size": 13048,
+    "sha256": "be1d8942890a158ba215611573f426a1f7c5135fc6acd796b2a5a77f39f017df"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_tracking_confirm_save.py",
@@ -7751,8 +7346,13 @@
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_training_weights.py",
-    "size": 4248,
-    "sha256": "89540a9df1c25a2b960b3a6d2fbb98eb50ad1afcc87f47d263ba4231df49f64a"
+    "size": 4157,
+    "sha256": "25011be299d1b172e1afc967d6b2f235ec18e6fea7bcb3134dde54c932ff073f"
+  },
+  {
+    "path": "X-AnyLabeling/tests/workflow/test_validation_provenance.py",
+    "size": 6353,
+    "sha256": "b648bd8901c19337a708eccfb56527944ea77b319e9a7c8e0ff654c73e780493"
   },
   {
     "path": "X-AnyLabeling/tests/workflow/test_validation_video.py",
@@ -7865,6 +7465,436 @@
     "sha256": "9df7ed4f4464e226494797601bc1d2e3655d6f9231d3c9e1444e0423a529ec8f"
   },
   {
+    "path": "desktop/ai-preview-qa.cjs",
+    "size": 10169,
+    "sha256": "f2eec4326e1fb01e666331a8ded9c04ad101998524ced62d8311e225da1b1e13"
+  },
+  {
+    "path": "desktop/ai-preview.js",
+    "size": 5300,
+    "sha256": "e5b84c4ba0ed742686244803ae886fd14a99d7b551a795f66c9cafa8897b8a06"
+  },
+  {
+    "path": "desktop/artifact-manager-qa.cjs",
+    "size": 7658,
+    "sha256": "ddde413e7c9ce51ba50228e27392f03671ba69da4ffc7e64b29ba6af4001c844"
+  },
+  {
+    "path": "desktop/artifact-manager.js",
+    "size": 7538,
+    "sha256": "3fe6f9a924200ff4ff78539addfae48e5a65648da6697941964086e58773bd2f"
+  },
+  {
+    "path": "desktop/canvas-navigation.js",
+    "size": 2451,
+    "sha256": "d217583851579a0fc0268152b44236efe01c36a7d723183c59f0cbe4a0ad1bec"
+  },
+  {
+    "path": "desktop/data-import.js",
+    "size": 2939,
+    "sha256": "db7f982ce4a390cb2f95075b26c36ea0bb5c217581441e32e0935824f0ab4bd7"
+  },
+  {
+    "path": "desktop/dataset-bulk-qa.cjs",
+    "size": 6319,
+    "sha256": "fd4106c68538934e05a0d369ec89ad01c018eadc674f1438cc36e8c174892ed7"
+  },
+  {
+    "path": "desktop/dataset-tools.js",
+    "size": 3976,
+    "sha256": "d775864e104958001fcbe557d7c2f73705625147936b71d7fe7b7fa11f40d9d2"
+  },
+  {
+    "path": "desktop/editor-async.test.cjs",
+    "size": 7583,
+    "sha256": "4d02f58d58364893a15efe6fd0aaa6417f226beed2102510665b56bd29db774f"
+  },
+  {
+    "path": "desktop/editor-edge.test.cjs",
+    "size": 5728,
+    "sha256": "3eebdf23629f6be35b0870803b78007fd9b54df19591d2aa1a829715a67ba432"
+  },
+  {
+    "path": "desktop/editor.js",
+    "size": 75368,
+    "sha256": "62cee12780d886a06f447f2205e840656612c4e803f18747c926840972d46abf"
+  },
+  {
+    "path": "desktop/exit-qa.cjs",
+    "size": 2971,
+    "sha256": "c1f7ffa48a9f6da2e8418d1571a55ece47b56b47b57eef37d0f425b79be8c6ef"
+  },
+  {
+    "path": "desktop/export-scope.js",
+    "size": 1459,
+    "sha256": "ddc974b8f39ec91e3d0d7ecb89fe621d9ff864a14b5ea67395a7c54fd98ab682"
+  },
+  {
+    "path": "desktop/export-scope.test.cjs",
+    "size": 1909,
+    "sha256": "24d1760105a3395c09550c64aa91566b840d07f32720f4fd5270e84856983fd8"
+  },
+  {
+    "path": "desktop/file-picker.cjs",
+    "size": 2952,
+    "sha256": "c5822f6095c51dc5641acb52a16ce2243160063151378344234c595e01915651"
+  },
+  {
+    "path": "desktop/file-picker.test.cjs",
+    "size": 2567,
+    "sha256": "574daad68a767aac4d5c1bf22868e485abd68220340e4b75ef347636cd083b6f"
+  },
+  {
+    "path": "desktop/hires-qa.cjs",
+    "size": 8019,
+    "sha256": "7365f909d49fea6770683a208d59049e4093a4ada871ab61dafc2a01283aa576"
+  },
+  {
+    "path": "desktop/icon.ico",
+    "size": 34559,
+    "sha256": "67b0660e68093d94ef6e8c9c943cc541802da550e40847952849c3acdecd4514"
+  },
+  {
+    "path": "desktop/icon.png",
+    "size": 20071,
+    "sha256": "83185fb001f1697147e7cf23835d61231b0fcb04d985e5459ec4c5baeb724bf2"
+  },
+  {
+    "path": "desktop/icon.svg",
+    "size": 593,
+    "sha256": "d0da13407355ecf439b6096d24c1a262c970a1be0c21cb748c09e1e0a8133e76"
+  },
+  {
+    "path": "desktop/image-assets.cjs",
+    "size": 3345,
+    "sha256": "c544610ec0a0a9e1ed1332f03ddd9e927e552b10cc1bdf212c4e7b02362c000e"
+  },
+  {
+    "path": "desktop/image-assets.test.cjs",
+    "size": 2692,
+    "sha256": "f12d21de77acd5c40a2ccc9dced0cd9ca34f0f5dd41e1734e463b8d6b38f9312"
+  },
+  {
+    "path": "desktop/image-refresh-qa.cjs",
+    "size": 4229,
+    "sha256": "f875680cb6441aba3bf46d3583d4eb02cd6e805dac139b4e02c83c23bc11cc00"
+  },
+  {
+    "path": "desktop/inline-qa.cjs",
+    "size": 11863,
+    "sha256": "13130bfa1f40912e51a2f5a5697f051d20f5aa5555a2e8235fd60bb0460538de"
+  },
+  {
+    "path": "desktop/inline-tools.js",
+    "size": 4968,
+    "sha256": "f525fce9614e527ba6c94c56b489e13d37b28f35565f863faba7636415450062"
+  },
+  {
+    "path": "desktop/inspector-qa.cjs",
+    "size": 10645,
+    "sha256": "157211d9c46bb0aac87fefe44e54ebd0f8ce0862a1f77d4fcb11ff637a08cb84"
+  },
+  {
+    "path": "desktop/main.cjs",
+    "size": 36955,
+    "sha256": "50159e1e8f3254e2b41cd948001ff8ed7dd97c00902298bf490b4398ae603c34"
+  },
+  {
+    "path": "desktop/maixcam-capture.cjs",
+    "size": 14269,
+    "sha256": "ef7a8923d4579f59e3bfbe3afce2e998e60a8e73580ae1604c10917b2e3091ce"
+  },
+  {
+    "path": "desktop/maixcam-capture.test.cjs",
+    "size": 6052,
+    "sha256": "afb594f9ec056d7e55ad4267a8806e633fe08cc4fc0f48bb325078a106586cd1"
+  },
+  {
+    "path": "desktop/maixcam.js",
+    "size": 5190,
+    "sha256": "b78bd3684ad8e940a0b9bce70bec5cde43908f2331f2f5a2c232ddabb4bdc0f1"
+  },
+  {
+    "path": "desktop/maixcam/maixcam_server.py",
+    "size": 5854,
+    "sha256": "59892956e09c41ff11a191652435bc524f889363b784a1d576b7af169e89f507"
+  },
+  {
+    "path": "desktop/model-designer-qa.cjs",
+    "size": 20989,
+    "sha256": "8da2841c42134eb7e7980dc23ac6ce7c5066cb4dc2029d0ea968fa41a0cf5aa9"
+  },
+  {
+    "path": "desktop/model-designer.css",
+    "size": 23728,
+    "sha256": "b5c9fc98dbd0fd18cf55b371129d1b1ad94f76ed445782a1d78a5d17122a3588"
+  },
+  {
+    "path": "desktop/model-designer.js",
+    "size": 39507,
+    "sha256": "5f583251210151ee4e917834c234e1cec1d8a3fa309be5c2b4fc8a7aa5b5718c"
+  },
+  {
+    "path": "desktop/model-export-qa.cjs",
+    "size": 9637,
+    "sha256": "9630edc4176b5ff5b9a53208dcee540faa1a0ec761ab9abd7d913ecb1957417b"
+  },
+  {
+    "path": "desktop/model-geometry.js",
+    "size": 1232,
+    "sha256": "66496fa05b9bd7e5594b2ff51125c2ef7d9e96a4ab9a3de173eae73e043ac8ee"
+  },
+  {
+    "path": "desktop/model-geometry.test.cjs",
+    "size": 867,
+    "sha256": "dcfd4a45bb4a70fe85ef70ea05e2090c491676a116e90cd03b8644a293de55a4"
+  },
+  {
+    "path": "desktop/model-graph-qa.cjs",
+    "size": 27444,
+    "sha256": "f05528bbb5b09f8add23e5eae0abf529dc6a25f7a3681214b0e99bd6824cb468"
+  },
+  {
+    "path": "desktop/model-graph.js",
+    "size": 11935,
+    "sha256": "8783f8b01c313e393086da9a9ce7dac2feef07889144f9964192ce57368968f0"
+  },
+  {
+    "path": "desktop/model-graph.test.cjs",
+    "size": 1730,
+    "sha256": "635e665691d41581fb2e348b49263416c85451813c61e33cc870e0d60ca8a401"
+  },
+  {
+    "path": "desktop/model-help.js",
+    "size": 8414,
+    "sha256": "043ee0aa2b28121dc1a00c7383871d7833e72ae3e25d40bb5e4a22396912ce29"
+  },
+  {
+    "path": "desktop/model-space.js",
+    "size": 16938,
+    "sha256": "f48c25f935a3a6ccb4154303dad19ad6d256ee0cb9925c655ffec025e8c1a57e"
+  },
+  {
+    "path": "desktop/model-space.test.cjs",
+    "size": 2808,
+    "sha256": "6fd81a93331c66f5ee0b19fe09ff1e33d722b2ec7d0c7348527ac356d53c185b"
+  },
+  {
+    "path": "desktop/model-terms.js",
+    "size": 7923,
+    "sha256": "50bc86100e2d1902d6c45a7cc2a2b29f95c9776060fefd33435c5fef275126b3"
+  },
+  {
+    "path": "desktop/model-terms.test.cjs",
+    "size": 3890,
+    "sha256": "a9c4daf5227843ca1e51f9c4a8b2b7a4173994125e2698df3c7eb65d0957a02a"
+  },
+  {
+    "path": "desktop/occlusion-qa.cjs",
+    "size": 4887,
+    "sha256": "6f3578b5d77306303b0af20149429d4d4d1afed6882362ab3245ca827f0c9a41"
+  },
+  {
+    "path": "desktop/package-lock.json",
+    "size": 6055,
+    "sha256": "14943cb000b90c7c8c2a92a302602d548b63190bc2316ee51d5a2129ead37127"
+  },
+  {
+    "path": "desktop/package-qa.cjs",
+    "size": 6743,
+    "sha256": "cc3b90c1f73d534c89469835ed7941dcc53f86d62e99148457a8f5af3d528414"
+  },
+  {
+    "path": "desktop/package.json",
+    "size": 3262,
+    "sha256": "b3d8614fdf440ef1aaa4c7dcb093600cdbb0ae9699cdca5fbab4657acfcacaef"
+  },
+  {
+    "path": "desktop/pages-qa.cjs",
+    "size": 7381,
+    "sha256": "5f30e5d59fae9166625ad2e6a93eca6041429a0ccbc08872acf1f8e6e29bd976"
+  },
+  {
+    "path": "desktop/pose-photo-qa.cjs",
+    "size": 7232,
+    "sha256": "4b77d421bf5243e9c6299d93883e4f9010effa4dd2f4f012c28f3907557dbffc"
+  },
+  {
+    "path": "desktop/pose-reference-assets.test.cjs",
+    "size": 1546,
+    "sha256": "61c17a3f69ab71634ee5211df0c3bca957644c50e82a33331fbaa70b63584ecb"
+  },
+  {
+    "path": "desktop/pose-regression.test.cjs",
+    "size": 12033,
+    "sha256": "c168c522445ab36fd8380d9f80d66a6a544060f7bb60cf36c1816fe9d0d56dba"
+  },
+  {
+    "path": "desktop/preload.cjs",
+    "size": 3019,
+    "sha256": "8c97860f1dda7f7d3a67b564bf0443c982308623fc3f32156c26fa5d724c65e1"
+  },
+  {
+    "path": "desktop/project-storage-qa.cjs",
+    "size": 10489,
+    "sha256": "7e487eae392e6f9fa886b9d60b1c943168e2e6909a09ae89e4bbe8f18e8f9dc7"
+  },
+  {
+    "path": "desktop/project-storage.js",
+    "size": 10077,
+    "sha256": "5418eb2783e284279c7248f78a39c4797e92503a92d9d2bd59964de680434b4c"
+  },
+  {
+    "path": "desktop/project-transfer.js",
+    "size": 3792,
+    "sha256": "5e3e21100af0b8fbe31e63d3debc7174dbc59eb0fc894466b2b113f71d9cc28e"
+  },
+  {
+    "path": "desktop/qa-extra.cjs",
+    "size": 6229,
+    "sha256": "d9b924995a3c17265f0c8afab1fbf74add50211b1c979023147829871a967788"
+  },
+  {
+    "path": "desktop/recycle-assets.cjs",
+    "size": 971,
+    "sha256": "271c58137685312fa54c9d57d6383d76f92cf905c7350763351dde995e9dd0ee"
+  },
+  {
+    "path": "desktop/recycle-assets.test.cjs",
+    "size": 1225,
+    "sha256": "7cb095ca566e4214f580d1d11c65d36c8ee952b599d285a5a8f91f4ec09defc5"
+  },
+  {
+    "path": "desktop/release-regression.test.cjs",
+    "size": 5575,
+    "sha256": "286c2d8d36d0190c5d017986801b7f702a9aed9b8c33de8f4f531fe589b28868"
+  },
+  {
+    "path": "desktop/save-advance-qa.cjs",
+    "size": 11944,
+    "sha256": "902202cdf1ae54f1d60a91c30aa949569268e8621a9825d94bff4a5a30dda261"
+  },
+  {
+    "path": "desktop/shapes-qa.cjs",
+    "size": 5110,
+    "sha256": "ed71a65ed89a2ed136b8a36b0fe846cffe9fbc80c1d216945d13ae2a96c5e4e1"
+  },
+  {
+    "path": "desktop/split-counts-qa.cjs",
+    "size": 4662,
+    "sha256": "21ffcc171b2eeb5f7f78f7f36551f922d65c4098b7b8a4973729858ca5077b65"
+  },
+  {
+    "path": "desktop/split-counts.test.cjs",
+    "size": 7333,
+    "sha256": "d27067a0bc42ca726c81b35d8f7ac9272c0e6c941195ccf4692ab0f30752d40f"
+  },
+  {
+    "path": "desktop/studio-qa.cjs",
+    "size": 8847,
+    "sha256": "0f7a97fdf1c71a1ad2b9566c49c63525a21ed6afe3950160bed6ef5f3ff211b8"
+  },
+  {
+    "path": "desktop/studio.css",
+    "size": 58361,
+    "sha256": "93e6357ac25731076824e2a42915a561ed96ef0e91bcaee11a3942d29eda93b8"
+  },
+  {
+    "path": "desktop/studio.html",
+    "size": 74658,
+    "sha256": "9eb5d2f57e3547b6be841f0c47d56ef02934d1b62b320e9eb2c5d69a9ef3d462"
+  },
+  {
+    "path": "desktop/studio.js",
+    "size": 95248,
+    "sha256": "67d5aa9ae9adf3495d3d5fd1fd6bc52232770da7b8fb7f5004b9114e5c80e2b9"
+  },
+  {
+    "path": "desktop/traincheck-qa.cjs",
+    "size": 4072,
+    "sha256": "66095bbea7e790f97157edffd560ab1fb51666e23860a125352373bee3fbea56"
+  },
+  {
+    "path": "desktop/training-eta-qa.cjs",
+    "size": 6030,
+    "sha256": "5d636bc50d5c110a65b3f44c0c72fd829f75c1a765c1e414b52199916af4ac0b"
+  },
+  {
+    "path": "desktop/training-progress.test.cjs",
+    "size": 1918,
+    "sha256": "446b99fd78debdf4a1e5eadceb7ec3563d8d4725cca6056691cd932a23ea6585"
+  },
+  {
+    "path": "desktop/training-resources.cjs",
+    "size": 1466,
+    "sha256": "33bcd051b27aaa6113b3b3068f1aebe24144cbb54d7bb81a422614b073cff2db"
+  },
+  {
+    "path": "desktop/training-resources.test.cjs",
+    "size": 3110,
+    "sha256": "295d5353039bbefdd9fc437b506ff7113dc140dd1fc011af4de5a75df155afc7"
+  },
+  {
+    "path": "desktop/validation-video-qa.cjs",
+    "size": 3339,
+    "sha256": "2871c01ff098b401dd8c9d72bd59a3a015ad21b62110305ad770bc4758ea5a47"
+  },
+  {
+    "path": "desktop/video-import-qa.cjs",
+    "size": 7861,
+    "sha256": "bc5fde7d1a6a14c2b869647bfb6e3c067d56c6aea95391e7b6110b189f6a2216"
+  },
+  {
+    "path": "desktop/video-pose-qa.cjs",
+    "size": 11214,
+    "sha256": "d7d97542b84bc1eeb8785668f5231f8a7ec009d436a53ec4d7a852aeac11548e"
+  },
+  {
+    "path": "desktop/video-review-qa.cjs",
+    "size": 19604,
+    "sha256": "ffd3f2159933dccbf04ba6576f2caaa89275670f0b3176a5f4639032c49328b1"
+  },
+  {
+    "path": "desktop/video-selection.js",
+    "size": 926,
+    "sha256": "dd4909c668485626d80960bc46c24cc498e831dfe4f13822c049568598655afb"
+  },
+  {
+    "path": "desktop/video-tracking-fixture.py",
+    "size": 798,
+    "sha256": "1dd0c415f01efa8497b2330e89a605825d9eed31a5592d6f3250aa693b785ee0"
+  },
+  {
+    "path": "desktop/video-tracking-qa.cjs",
+    "size": 282,
+    "sha256": "043176afeeec4e466f9e3a534ee4f080bfd7fa3ab5e59c76f1ac55e8a1d1d3db"
+  },
+  {
+    "path": "desktop/video-tracking.js",
+    "size": 33958,
+    "sha256": "966a252dd5f8a0c3db5add683b0e0f19b7ed13fbc226c98f13307ae97f7c55af"
+  },
+  {
+    "path": "desktop/workflow-tools.js",
+    "size": 18376,
+    "sha256": "cf96ec4fe8275ea38140cb9c8e14612890c37be160a96226c8fa46c439816eb6"
+  },
+  {
+    "path": "setup-linux.sh",
+    "size": 1288,
+    "sha256": "122d4b901bf1fd366326e88a53d885118c2a577bf6606112ec85638506bf69b6"
+  },
+  {
+    "path": "setup-windows.ps1",
+    "size": 987,
+    "sha256": "7832ed190a3418607c16ccb90e3f265f890deec2ddfcceca621c20c098b3edb9"
+  },
+  {
+    "path": "start.sh",
+    "size": 391,
+    "sha256": "270ba189be03f459d362c4e92e80ebe5ff24ce43283269c7c6f10757a4e40ddd"
+  },
+  {
     "path": "双击启动.vbs",
     "size": 538,
     "sha256": "00d20a93ac3a2ece080228796623d4188cfbae19b38c8ca084e21dad61cabdc2"
@@ -7916,18 +7946,18 @@
   },
   {
     "path": "文档/0.7.1_发布检查.md",
-    "size": 1873,
-    "sha256": "36c86d4f65a889141dbbc8fc3d7f1b2c07b42645c565928dd5e941a92fe301a5"
+    "size": 1906,
+    "sha256": "0a5a4960802e6d91cd2e0e8c00d7bcc5db221e5022e8df217ac049bba8c433a3"
   },
   {
     "path": "文档/0.7.2_发布检查.md",
-    "size": 1760,
-    "sha256": "8c0c53efa2823083a755ba8e644af65862d8ec9942fbd218f0616dfa14e210ff"
+    "size": 1793,
+    "sha256": "49cc0569173e2b38b54daed03dd3cd16a9981c1fbd01461091a6ce5fd1b0a111"
   },
   {
     "path": "文档/0.7_发布检查.md",
-    "size": 2329,
-    "sha256": "9600dce19f722893815071fcb8653f04624537dd29d69b3b059c52490cc7603a"
+    "size": 2362,
+    "sha256": "9f95745574808f26a2526e9b6c335198e826ff8c57d157cecf6fd7a2c6f34cc5"
   },
   {
     "path": "文档/GUI美化与功能扩展_执行方案.md",
@@ -7936,13 +7966,23 @@
   },
   {
     "path": "文档/MaixCAM导出模式.md",
-    "size": 4068,
-    "sha256": "22257bb4d7d3dcf9456237d1eb0ff39b1a04665897a82f697cc3cf1894f8ea1f"
+    "size": 4119,
+    "sha256": "01977ad1c1462d36fa736814ab19bf7798b09446e4d7910f97456ad9c1c40e84"
   },
   {
     "path": "文档/Ubuntu依赖锁定.txt",
     "size": 2462,
     "sha256": "594038401b66f7649200e320885726a399f0a83ae16fe761df8a6a246af8361a"
+  },
+  {
+    "path": "文档/Windows依赖锁定.txt",
+    "size": 1727,
+    "sha256": "680872d1a142502759a040ff97290330e06a3a2867970ba48ba5b5b469ecbf74"
+  },
+  {
+    "path": "文档/X-AnyLabeling源码扩展方案.md",
+    "size": 24436,
+    "sha256": "5d4777633766c33febc4193b4c2f5abb73ed82bd255d0917a1e454e63ebd2705"
   },
   {
     "path": "文档/v0.6_发布说明.md",
@@ -7956,23 +7996,33 @@
   },
   {
     "path": "文档/v0.7.1_发布说明.md",
-    "size": 3087,
-    "sha256": "db61db9200e2c421a85f9be58e69252bdeafff7dc100bf4d78f9a5e5d4902d7f"
+    "size": 3115,
+    "sha256": "401c0666aa6b662502f964d99d040fd557e29415898743546d2659fdbfde56ea"
   },
   {
     "path": "文档/v0.7.1_安装说明.md",
-    "size": 4379,
-    "sha256": "9b626374fdd1acfa82460222010f2b318923e8222a9172397beb24680910ceac"
+    "size": 4438,
+    "sha256": "17619cdd445860cfa4cc4e059f78fb4010d13778c207582ad3dad54af4e3500e"
   },
   {
     "path": "文档/v0.7.2_发布说明.md",
-    "size": 1910,
-    "sha256": "4d279c475edb0dc710facb2be76a18c3761cd9f8da22a6d1e1a10ca1e163bdb0"
+    "size": 1936,
+    "sha256": "321a78c7ec6719fd146063b430ea9285e70a9dc5f17f6a2e392a6c318245f5b2"
   },
   {
     "path": "文档/v0.7.2_安装说明.md",
     "size": 4805,
     "sha256": "4ec260d470f4d3548029c3770c9b7979cb2c38393386f6a15181f820a3999dfd"
+  },
+  {
+    "path": "文档/v0.7.3_发布说明.md",
+    "size": 1079,
+    "sha256": "d14985e6cc986d2e505faf9b3e27457915a23e358b123849aa5435d8cc5490f1"
+  },
+  {
+    "path": "文档/v0.7.3_安装说明.md",
+    "size": 4805,
+    "sha256": "9665bcf91e689fc9593a2f021b13f0dc3dcfa11bce18917311828bee323ca74d"
   },
   {
     "path": "文档/v0.7_发布说明.md",
@@ -7983,16 +8033,6 @@
     "path": "文档/v0.7_安装说明.md",
     "size": 4075,
     "sha256": "fc490b10b47fcf4495a7908a940b19733f16e51f7faacf632f2e8da5998aaa19"
-  },
-  {
-    "path": "文档/Windows依赖锁定.txt",
-    "size": 1727,
-    "sha256": "680872d1a142502759a040ff97290330e06a3a2867970ba48ba5b5b469ecbf74"
-  },
-  {
-    "path": "文档/X-AnyLabeling源码扩展方案.md",
-    "size": 24436,
-    "sha256": "5d4777633766c33febc4193b4c2f5abb73ed82bd255d0917a1e454e63ebd2705"
   },
   {
     "path": "文档/一体化工作台_当前方案与执行状态.md",
@@ -8076,13 +8116,13 @@
   },
   {
     "path": "文档/模型几何编辑_开发说明.md",
-    "size": 4083,
-    "sha256": "04902c5f807cc2903e8f5ec33463e1f4243b2b05e752d7e3e15cf77456ae2bd1"
+    "size": 4119,
+    "sha256": "9fde319c619485ae84bf2809b11c5d049251788f10bbd286c5d3025b336b9b75"
   },
   {
     "path": "文档/模型结构3D与输入输出界面.md",
-    "size": 3849,
-    "sha256": "4100981658654d37ea5566781619fda85e74fde19454d99347842fa9b77a420b"
+    "size": 3878,
+    "sha256": "cf55b9ceb46611f9c7a647ae58f4fb53246b8e7c310ada7dfa7d0ba43513ed12"
   },
   {
     "path": "文档/模型转换与量化.md",
@@ -8316,8 +8356,8 @@
   },
   {
     "path": "文档/视频无损抽帧与原始像素查看_20261104.md",
-    "size": 1999,
-    "sha256": "b4acb959b7de37c4538a4823706b60c77716840c6af4fe1a97a32fbbd2047b42"
+    "size": 2019,
+    "sha256": "6c1f7c16c861938cdb2d460805b4c1fa219a71efc37dfbefe8f63b6f4e290c91"
   },
   {
     "path": "文档/视频模型验证播放_20261018.md",

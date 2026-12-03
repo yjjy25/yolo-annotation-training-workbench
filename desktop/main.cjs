@@ -2,6 +2,7 @@ const {app, BrowserWindow, ipcMain, nativeTheme, screen, shell, nativeImage, dia
 const {spawn,execFile} = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const {pathToFileURL}=require('node:url');
 const readline = require('node:readline');
 
 const packaged=fs.existsSync(path.join(process.resourcesPath,'workbench'));
@@ -42,6 +43,7 @@ function diagnostics(){
     send({action:'diagnostics',request_id:id});
   });
 }
+rpcMethods.add('project_split_settings');
 const commands=new Set(['new_project','open_project','manual','pretrained','train','pose','review','weights','predict','stop_predict','accept','approve','next','folder','tool','mode','image']);
 const log=message=>fs.appendFileSync(path.join(RUNTIME,'electron-main.log'),new Date().toISOString()+' '+message+'\n');
 const bounded=(promise,ms)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('操作超时')),ms))]);
@@ -182,10 +184,21 @@ ipcMain.on('desktop:native-input',(_event,data)=>{if(data&&typeof data==='object
 ipcMain.on('desktop:native-view',(_event,data)=>{if(data&&typeof data==='object')send({...data,action:'native_view'});});
 function workspaceImage(name){const image=path.join(current.project.root,'images',name);return fs.existsSync(image)?image:path.join(current.project.root,'video-work','images',name);}
 const workspaceAssets=require('./image-assets.cjs').createImageAssets({fs,nativeImage});
-ipcMain.handle('desktop:asset',async(_event,name,width)=>{
+function assetLocation(name){
   if(typeof name!=='string'||path.basename(name)!==name||!current.project)throw new Error('图片名称无效。');
   if(!/\.(png|jpe?g|bmp|webp|tiff?)$/i.test(name))throw new Error('图片格式不支持。');
-  return workspaceAssets.read(workspaceImage(name),width);
+  return workspaceImage(name);
+}
+ipcMain.handle('desktop:asset',(_event,name,width)=>workspaceAssets.read(assetLocation(name),width));
+ipcMain.handle('desktop:editor-asset',async(_event,name,projectRoot)=>{
+  if(projectRoot!==current.project?.root)throw new Error('项目已切换，请重新选择图片。');
+  const location=assetLocation(name);
+  if(!/\.(png|jpe?g|bmp|webp)$/i.test(name))return workspaceAssets.read(location);
+  const stat=await fs.promises.stat(location);
+  if(!stat.isFile())throw new Error('图片文件不存在。');
+  const url=pathToFileURL(location);
+  url.searchParams.set('v',`${stat.mtimeMs}-${stat.size}`);
+  return {url:url.href};
 });
 ipcMain.handle('desktop:recycle-asset',async(_event,projectRoot,relative,width)=>{
   if(!current.project||current.project.root!==projectRoot)throw new Error('项目已切换，请重新打开回收站。');
@@ -195,7 +208,7 @@ ipcMain.handle('desktop:recycle-asset',async(_event,projectRoot,relative,width)=
 ipcMain.handle('desktop:models',()=>{
   if(!current.project)return [];
   const directory=path.join(current.project.root,'runs');
-  try{return fs.readdirSync(directory,{withFileTypes:true}).filter(item=>item.isDirectory()).map(item=>({name:item.name,weights:path.join(directory,item.name,'weights','best.pt')})).filter(item=>fs.existsSync(item.weights)).reverse();}catch{return [];}
+  try{return fs.readdirSync(directory,{withFileTypes:true}).filter(item=>item.isDirectory()).map(item=>({name:item.name,weights:path.join(directory,item.name,'weights','best.pt')})).filter(item=>fs.existsSync(item.weights)).sort((a,b)=>b.name.localeCompare(a.name));}catch{return [];}
 });
 ipcMain.handle('desktop:pose-reference',(_event,options={})=>{
   if(current.project?.task!=='pose')throw new Error('请先打开姿态项目。');
@@ -293,7 +306,8 @@ ipcMain.handle('desktop:result-image',(_event,relative,maxWidth=1100)=>{
 ipcMain.handle('desktop:plot-list',()=>{
   if(!current.project)return {run:null,plots:[],history:[],latest:null};
   const root=current.project.root;
-  const wanted=['results.png','confusion_matrix.png','confusion_matrix_normalized.png','PR_curve.png','F1_curve.png','P_curve.png','R_curve.png','val_batch0_pred.jpg','val_batch0_labels.jpg','labels.jpg'];
+  const curves=['PR_curve.png','F1_curve.png','P_curve.png','R_curve.png'];
+  const wanted=['results.png','confusion_matrix.png','confusion_matrix_normalized.png',...['','Box','Mask','Pose'].flatMap(prefix=>curves.map(curve=>prefix+curve)),'val_batch0_pred.jpg','val_batch0_labels.jpg','labels.jpg'];
   const runs=path.join(root,'runs');
   let records=[];
   try{
@@ -323,6 +337,7 @@ ipcMain.handle('desktop:plot-list',()=>{
 });
 
 ipcMain.handle('desktop:state',()=>({...current,ready,workspace,theme:prefs.theme,resolvedTheme:resolvedTheme(),platform:process.platform}));
+ipcMain.handle('desktop:training-resources',()=>require('./training-resources.cjs').sampleResources());
 // Lets the retained-tool panel learn the scale Qt rasterised at.
 ipcMain.handle('desktop:diagnostics',async()=>{try{return await diagnostics();}catch(error){return {error:error.message};}});
 ipcMain.handle('desktop:command',(_event,action,payload={})=>{
@@ -367,9 +382,10 @@ function thumbnailFor(directory,name,tile){
   thumbnailCache.set(key,url);
   return url;
 }
-ipcMain.handle('desktop:images',(_event,options={})=>{
+ipcMain.handle('desktop:images',async(_event,options={})=>{
   const root=current.project?.root;
-  if(!root || !fs.existsSync(path.join(root,'project.json')))return {items:[],total:0,pages:1,page:0};
+  const empty={items:[],total:0,pages:1,page:0};
+  if(!root||(options.projectRoot&&options.projectRoot!==root))return empty;
   const directory=path.join(root,'images');
   // Thumbnails are decoded at display resolution, not at a fixed 200x150: on a
   // 200% display the old size was stretched to roughly 3x and the gallery looked
@@ -377,13 +393,46 @@ ipcMain.handle('desktop:images',(_event,options={})=>{
   const dpr=Math.min(3,Math.max(1,Number(options.dpr)||1));
   const tile={width:Math.round(300*dpr),height:Math.round(200*dpr)};
   const size=[24,48,96].includes(Number(options.size))?Number(options.size):24;
-  try{let entries=fs.readdirSync(directory,{withFileTypes:true}).filter(entry=>entry.isFile()&&/\.(png|jpe?g|webp|bmp|tiff?)$/i.test(entry.name)).filter(entry=>!options.search||entry.name.toLowerCase().includes(String(options.search).toLowerCase())).map(entry=>{
-    let status='unlabeled',annotated=false;try{const data=JSON.parse(fs.readFileSync(path.join(root,'annotations',path.parse(entry.name).name+'.json'),'utf8'));status=data.checked===true?'checked':'draft';annotated=!!data.shapes?.length||Object.values(data.flags||{}).some(v=>v===true);}catch{}
-    let aiCount=null;try{const proposal=JSON.parse(fs.readFileSync(path.join(root,'proposals','latest',path.parse(entry.name).name+'.json'),'utf8'));aiCount=proposal.annotation?.shapes?.length||Object.values(proposal.annotation?.flags||{}).filter(v=>v===true).length;}catch{}
-    return {name:entry.name,status,annotated,aiCount};
-  }).filter(entry=>!options.filter||options.filter==='all'||options.filter==='pending'&&entry.status!=='checked'||entry.status===options.filter||options.filter==='ai'&&entry.aiCount!==null);
-  const total=entries.length,pages=Math.max(1,Math.ceil(total/size)),page=Math.min(pages-1,Math.max(0,Number.isInteger(options.page)?options.page:0));
-  return {total,pages,page,size,items:entries.slice(page*size,page*size+size).map(entry=>({...entry,thumbnail:thumbnailFor(directory,entry.name,tile)}))};}catch{return {items:[],total:0,pages:1,page:0};}
+  const pageOf=total=>{
+    const pages=Math.max(1,Math.ceil(total/size));
+    const page=Math.min(pages-1,Math.max(0,Number.isInteger(options.page)?options.page:0));
+    return {total,pages,page,size};
+  };
+  try{
+    const search=String(options.search||'').toLowerCase();
+    const files=(await fs.promises.readdir(directory,{withFileTypes:true})).filter(entry=>entry.isFile()&&/\.(png|jpe?g|webp|bmp|tiff?)$/i.test(entry.name)&&entry.name.toLowerCase().includes(search));
+    const readJson=location=>fs.promises.readFile(location,'utf8').then(JSON.parse).catch(()=>null);
+    const unfiltered=!options.filter||options.filter==='all';
+    let result=pageOf(files.length);
+    const candidates=unfiltered?files.slice(result.page*size,result.page*size+size):files;
+    const entries=[];
+    // Yield to canvas loads while reading a large collection of sidecars.
+    for(let offset=0;offset<candidates.length;offset+=24){
+      if(current.project?.root!==root)return empty;
+      const batch=await Promise.all(candidates.slice(offset,offset+24).map(async ({name})=>{
+        const sidecar=path.parse(name).name+'.json';
+        const [data,proposal]=await Promise.all([
+          readJson(path.join(root,'annotations',sidecar)),
+          readJson(path.join(root,'proposals','latest',sidecar))
+        ]);
+        const status=data?(data.checked===true?'checked':'draft'):'unlabeled';
+        const annotated=!!data?.shapes?.length||Object.values(data?.flags||{}).some(value=>value===true);
+        const aiCount=proposal?(proposal.annotation?.shapes?.length||Object.values(proposal.annotation?.flags||{}).filter(value=>value===true).length):null;
+        return {name,status,annotated,aiCount};
+      }));
+      entries.push(...batch.filter(entry=>unfiltered||options.filter==='pending'&&entry.status!=='checked'||entry.status===options.filter||options.filter==='ai'&&entry.aiCount!==null));
+    }
+    if(!unfiltered)result=pageOf(entries.length);
+    const visible=unfiltered?entries:entries.slice(result.page*size,result.page*size+size);
+    if(options.thumbnails!==false){
+      for(const entry of visible){
+        await new Promise(setImmediate);
+        if(current.project?.root!==root)return empty;
+        entry.thumbnail=thumbnailFor(directory,entry.name,tile);
+      }
+    }
+    return {...result,items:visible};
+  }catch{return empty;}
 });
 nativeTheme.on('updated',()=>{pushTheme();publish();});
 

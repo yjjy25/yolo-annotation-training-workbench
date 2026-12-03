@@ -56,32 +56,35 @@ const editor=window.editor;
 let saveRefreshTimer;
 
 let pageRequest=null,pageTask=null;
-function go(next){
- pageRequest=next;if(pageTask)return pageTask;
+function go(next,{openDefault=true}={}){
+ pageRequest={next,openDefault};if(pageTask)return pageTask;
  let operation;
- operation=Promise.resolve().then(async()=>{while(pageRequest){const target=pageRequest;pageRequest=null;await showPage(target);}}).finally(()=>{if(pageTask===operation)pageTask=null;});
+ operation=Promise.resolve().then(async()=>{while(pageRequest){const target=pageRequest;pageRequest=null;await showPage(target.next,target.openDefault);}}).finally(()=>{if(pageTask===operation)pageTask=null;});
  pageTask=operation;return operation;
 }
-async function showPage(next){
+async function showPage(next,openDefault){
  if(page==='validate'&&next!==page)$('#validation-video').pause();
  if(next===page){if(next==='models'||next==='train')await window.artifactManager?.refreshModels();if(next==='video'||next==='video-review')await window.videoTracking?.refresh();return;}
 
  const review=next==='review';
  try{
-  if(next!==page){if(editor.confirming)await editor.confirming;await window.videoTracking?.beforeNavigate(next);await editor.save();}
+  if(next!==page){if(editor.confirming)await editor.confirming;await window.videoTracking?.beforeNavigate(next);await editor.settleEdits();}
   if(next==='review'){$('#image-filter').value='pending';paging.page=0;next='data';await loadImages();}
   if(next==='editor'&&!state.project){showNew();return;}
   page=next;
-  await window.videoTracking?.mount(next);
   document.querySelectorAll('main>section').forEach(section=>section.hidden=section.id!=='page-'+page);
+  await window.videoTracking?.mount(next,openDefault);
   document.querySelectorAll('.nav-item[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===(review?'review':page)));
   $('#crumb-page').textContent=review?'人工审查 · 待确认图片':{design:'模型结构设计',data:'数据与标注',capture:'WiFi 摄像头采集',video:'视频追踪标注','video-review':'视频待微调',editor:'标注画布',models:'模型预标注',train:'模型训练',validate:'模型验证',export:'模型转换与量化'}[page];
   if(page==='capture')void window.maixcam?.refresh();
   if(page==='video'||page==='video-review')await window.videoTracking?.refresh();
   // The image list drives the canvas. On a fresh start it is still empty, so an
   // entry into the canvas used to leave a blank picture with an empty label list.
-  if(page==='editor'&&!items.length&&state.project)await loadImages();
-  if(page==='editor'){editor.fit();if(!editor.name&&items[0]){await editor.open(items[0].name);renderFilmstrip();}}
+  if(page==='editor'&&openDefault){
+   if(!items.length&&state.project)await loadImages();
+   if(!editor.name&&items[0])await openImage(items[0].name);
+   else editor.fit();
+  }
   if(page==='train'||page==='models'||page==='export')await refreshModels();
  if(page==='models'||page==='train')await window.artifactManager?.refreshModels();
   if(page==='export'){refreshExportSource();renderExport(state);}
@@ -119,15 +122,18 @@ $('#remove-image-confirm').onclick=()=>$('#remove-image-dialog').close('remove')
 for(const id of ['#remove-image-cancel','#remove-image-close'])$(id).onclick=()=>$('#remove-image-dialog').close('cancel');
 $('#reset-remove-confirm').onclick=()=>{try{localStorage.removeItem(removalKey(state.project?.root));}catch{}syncRemovalPreference();toast('已恢复当前项目的移除确认。');};
 async function removeImage(name,quiet=false){
- const target=name||editor.name;
+ const target=name||editor.name,projectRoot=state.project?.root;
  if(!target)return;
  if(!quiet&&!await confirmRemoval(target))return;
  const index=items.findIndex(item=>item.name===target);
  const origin=page,removedCurrent=editor.name===target;
  try{
   // Write pending edits first so they travel into removed/ with the picture.
-  if(editor.name===target)await editor.save().catch(()=>{});
-  const result=await rpc('remove_image',{name:target,purge:false});window.canvasNavigation?.forget(target);window.datasetTools?.forget(target);
+  if(editor.name===target)await editor.settleEdits();
+  if(state.project?.root!==projectRoot)return;
+  const result=await rpc('remove_image',{name:target,purge:false,project_root:projectRoot});
+  if(state.project?.root!==projectRoot)return;
+  window.canvasNavigation?.forget(target);window.datasetTools?.forget(target);
   // Let go of the picture before refreshing, otherwise the filmstrip or the
   // canvas asks for a thumbnail of a file that is already gone.
   if(editor.name===target)editor.forget();
@@ -144,13 +150,18 @@ async function removeImage(name,quiet=false){
 $('#remove-image').onclick=()=>removeImage();
 async function openImage(name){
  try{
-  if(page!=='editor')await go('editor');
+  if(page!=='editor')await go('editor',{openDefault:false});
   if(page!=='editor')return;
-  window.videoTracking?.imageOpened(name);
   const opened=await editor.open(name);
-  if(opened&&editor.name===name)renderFilmstrip();
+  if(opened&&editor.name===name){
+   window.videoTracking?.imageOpened(name);
+   renderFilmstrip();
+   const index=items.findIndex(item=>item.name===name);
+   if(index>=0)editor.warmImage(items[index+1]?.name);
+  }
+  return opened&&editor.name===name;
  }
- catch(e){toast(e.message);}
+ catch(e){toast(e.message);return false;}
 }
 // Navigation follows the whole filtered list, not just the loaded page: stepping
 // past the end pulls the next page in and opens its first image, so a long
@@ -158,17 +169,24 @@ async function openImage(name){
 function prepareDatasetNext(){
  const origin=page,root=state.project?.root,name=editor.name,filter=$('#image-filter').value,search=$('#image-search').value;
  const size=Number($('#page-size').value)||24;
- const savedItem=items.find(item=>item.name===name);
- const index=items.findIndex(item=>item.name===name),position=paging.page*size+Math.max(0,index);
+ const index=items.findIndex(item=>item.name===name);
+ const savedItem=items[index],position=paging.page*size+index;
+ const removedFromFilter=filter==='pending'||filter==='unlabeled'||filter==='draft';
+ const cachedNext=!removedFromFilter&&savedItem?items[index+1]:null;
  if(items[index+1])editor.prefetchImage(items[index+1].name).catch(()=>{});
- const current=()=>page===origin&&state.project?.root===root&&editor.name===name&&$('#image-filter').value===filter&&$('#image-search').value===search;
+ const current=()=>page===origin&&state.project?.root===root&&editor.name===name&&!editor.requestedName&&$('#image-filter').value===filter&&$('#image-search').value===search;
  return async()=>{
   if(!current())return;
   window.canvasNavigation?.save(name,'dataset',savedItem);
+  if(cachedNext){
+   await openImage(cachedNext.name);
+   if(editor.name===cachedNext.name){window.canvasNavigation?.arrive(cachedNext.name,'dataset',cachedNext);renderFilmstrip();}
+   return;
+  }
+  if(index<0)return;
   await loadImages();if(!current())return;
   // Saved images disappear from pending/draft filters. Use the pre-save position,
   // rather than finding the vanished image and accidentally restarting the list.
-  const removedFromFilter=filter==='pending'||filter==='unlabeled'||filter==='draft';
   let target=position+(removedFromFilter?0:1);
   const total=paging.total;
   if(!total){toast('当前筛选下的图片已全部审核完成。');return;}
@@ -178,7 +196,7 @@ function prepareDatasetNext(){
   }
   const targetPage=Math.floor(target/size);
   if(paging.page!==targetPage){paging.page=targetPage;await loadImages();}
-  if(!current())return;
+  if(!current()||paging.page!==targetPage)return;
   const next=items[target%size];
   if(next&&next.name!==name){await openImage(next.name);if(editor.name===next.name){window.canvasNavigation?.arrive(next.name,'dataset',next);renderFilmstrip();}}
  };
@@ -187,7 +205,7 @@ async function navigate(step){
  const historical=window.canvasNavigation?.navigate(step,'dataset');if(historical)return historical;
  if(!items.length)return;
  const size=Number($('#page-size').value)||24;
- let index=items.findIndex(item=>item.name===editor.name);
+ let index=items.findIndex(item=>item.name===(editor.requestedName||editor.name));
  if(index<0)index=step>0?-1:items.length;
  const absolute=Math.max(0,Math.min(paging.total-1,paging.page*size+index+step));
  const targetPage=Math.floor(absolute/size),targetIndex=absolute%size;
@@ -201,13 +219,14 @@ async function jumpTo(edge){
 }
 async function loadImages(){
  if(page==='video'||page==='editor'&&window.videoTracking?.ownsTimeline())return items;
- const token=++loadSequence;
+ const token=++loadSequence,projectRoot=state.project?.root;
  // Tracked so a refresh that loses the race can wait for the winner instead of
  // reporting names from before the change (see below).
  const run=(async()=>{
-  const result=await api.images({page:paging.page,filter:$('#image-filter').value,search:$('#image-search').value.trim(),dpr:window.devicePixelRatio||1,size:Number($('#page-size').value)||24});
-  if(token!==loadSequence)return null;
+  const result=await api.images({projectRoot,page:paging.page,filter:$('#image-filter').value,search:$('#image-search').value.trim(),dpr:window.devicePixelRatio||1,size:Number($('#page-size').value)||24,thumbnails:page==='data'});
+  if(token!==loadSequence||projectRoot!==state.project?.root)return null;
   items=result.items;paging=result;$('#image-total').textContent=result.total+' 张图片';$('#page-number').textContent=(result.page+1)+' / '+result.pages;$('#prev-page').disabled=!result.page;$('#next-page').disabled=result.page>=result.pages-1;
+  if(page==='data'){
   const gallery=$('#gallery');gallery.replaceChildren();
   if(!items.length){const box=document.createElement('div');box.className='empty-gallery';const title=document.createElement('strong'),description=document.createElement('p');const emptyProject=state.project&&state.project.counts.total===0;title.textContent=emptyProject?'项目已创建，尚未导入数据':state.project?'没有符合筛选条件的图片':'还没有项目';description.textContent=emptyProject?'点击“导入数据”添加图片或视频，之后开始标注。':state.project?'调整筛选条件或清除搜索词。':'先新建项目，再导入图片或视频。';box.append(title,description);if(emptyProject){const action=document.createElement('button');action.className='primary';action.textContent='导入数据';action.onclick=()=>$('#import-data').click();box.append(action);}if(!state.project){const action=document.createElement('button');action.className='primary';action.textContent='新建项目';action.onclick=()=>showNew();box.append(action);}gallery.append(box);}
   for(const item of items){
@@ -221,19 +240,17 @@ async function loadImages(){
    if(item.aiCount!==null&&item.aiCount!==undefined){const preview=document.createElement('button');preview.type='button';preview.className='tile-ai-preview';preview.textContent=`AI 预览 · ${item.aiCount}`;preview.onclick=()=>window.aiPreview?.open(item.name);tile.append(preview);}
    gallery.append(tile);
   }
-  window.datasetTools?.sync();
   window.aiPreview?.renderTiles();
+  }
+  window.datasetTools?.sync();
   renderFilmstrip();
   return items;
  })();
  refreshPending=run;
  try{
-  const list=await run;
-  // A newer refresh started while this one was in flight (the periodic status
-  // poll does that). Wait for it rather than handing back the list as it was
-  // before the change; otherwise stepping to the successor of a removed picture
-  // picked the removed picture again.
-  if(list===null&&refreshPending&&refreshPending!==run)await refreshPending.catch(()=>{});
+  // More than one background refresh can supersede this page request.
+  let pending=run;
+  while(await pending===null&&refreshPending&&refreshPending!==pending)pending=refreshPending;
   return items;
  }finally{if(refreshPending===run)refreshPending=null;}
 }
@@ -253,16 +270,51 @@ function renderFilmstrip(){
    const image=document.createElement('img'),name=document.createElement('small');image.alt=item.name;name.textContent=item.name;
    button.append(image,name);button.onclick=()=>openImage(item.name);
   }
-  const image=button.querySelector('img');if(item.thumbnail&&image.getAttribute('src')!==item.thumbnail)image.src=item.thumbnail;else if(!item.thumbnail&&!image.getAttribute('src')){const imageRoot=state.project?.root;api.asset(item.name,160).then(asset=>{if(state.project?.root===imageRoot)image.src=asset.url;}).catch(()=>{});}
+  const image=button.querySelector('img');
+  if(item.thumbnail&&image.getAttribute('src')!==item.thumbnail)image.src=item.thumbnail;
   button.className='film-item'+(item.name===editor.name?' selected':'');setFilmMarker(button,item.status,item.annotated);keep.add(button);
   if(strip.children[index]!==button)strip.insertBefore(button,strip.children[index]||null);
  }
  for(const button of [...strip.children])if(!keep.has(button))button.remove();
  window.datasetTools?.markCurrent();
+ queueFilmThumbnail();
 }
+let filmThumbnailTimer,filmThumbnailBusy=false;
+function queueFilmThumbnail(){
+ if(filmThumbnailTimer||filmThumbnailBusy||page!=='editor'||window.videoTracking?.ownsTimeline())return;
+ filmThumbnailTimer=setTimeout(async()=>{
+  filmThumbnailTimer=null;
+  if(page!=='editor'||window.videoTracking?.ownsTimeline())return;
+  if(editor.opening||editor.approving){queueFilmThumbnail();return;}
+  const {top,bottom}=$('.filmstrip').getBoundingClientRect();
+  const button=[...$('#filmstrip').children].find(candidate=>{
+   const image=candidate.querySelector('img');
+   if(!image||image.hasAttribute('src')||image.dataset.thumbnailFailed)return false;
+   const rect=candidate.getBoundingClientRect();
+   return rect.bottom>=top-80&&rect.top<=bottom+80;
+  });
+  if(!button)return;
+  const root=state.project?.root,image=button.querySelector('img');
+  filmThumbnailBusy=true;
+  try{
+   const asset=await api.asset(button.dataset.name,160);
+   if(image.isConnected&&state.project?.root===root&&!image.hasAttribute('src'))image.src=asset.url;
+  }catch{image.dataset.thumbnailFailed='1';}
+  finally{filmThumbnailBusy=false;queueFilmThumbnail();}
+ },75);
+}
+$('.filmstrip').addEventListener('scroll',queueFilmThumbnail,{passive:true});
 function update(next){
- if(state.project?.root!==next.project?.root)clearValidationVideo();
+ const projectChanged=state.project?.root!==next.project?.root;
+ if(projectChanged){
+  validationSelection=null;
+  clearValidationVideo();
+  items=[];paging={page:0,pages:1};
+  for(const id of ['filmstrip','gallery','trained-models','train-model','predict-model','validate-model'])$('#'+id).replaceChildren();
+  trainedRecords=[];renderExportModelSelect([]);
+ }
  const previous=state;state=next;window.artifactManager?.syncRoot();window.canvasNavigation?.syncRoot();syncRemovalPreference();window.datasetTools?.sync();document.documentElement.dataset.theme=next.resolvedTheme||'dark';
+ if(projectChanged)loadSavedSplitSettings(next.project?.root);
  document.querySelectorAll('button[data-theme]').forEach(b=>b.classList.toggle('selected',b.dataset.theme===next.theme));
  $('#engine-state').textContent=next.ready?'本地引擎就绪':'启动本地引擎…';$('#engine-dot').classList.toggle('ready',!!next.ready);
  $('#notice').hidden=!next.error;$('#notice-text').textContent=next.error||'';
@@ -281,13 +333,14 @@ function update(next){
  const used=info.dataset_counts;
  $('#training-used-split').textContent=used?`本次训练使用 · 训练集 ${used.train} 张 · 验证集 ${used.val} 张 · 测试集 ${used.test||0} 张（未划分独立测试集）`:'本次训练使用 · 开始训练后显示实际数据数量';
  renderTrainingProgress(info);
- const logs=$('#training-log');const auto=$('#training-autoscroll').checked;const lines=info.logs||[];
+ $('#training-used-options').textContent=info.batch?`本次配置 · Batch ${info.batch} · ${info.epochs} 轮`:'';
+ const logs=$('#training-log');const auto=$('#training-autoscroll').checked;const logText=info.logs?.join('\n')||'训练开始后在这里显示真实日志。';
  // Replacing the whole text on every poll would fight the user's scrolling, so
- // only touch the DOM when the log actually grew.
- if(lines.length!==Number(logs.dataset.lines||-1)){
-  logs.dataset.lines=String(lines.length);
+ // only touch the DOM when the log content changes, even after its length cap.
+ if(logText!==lastTrainingLog||info.run!==lastTrainingLogRun){
+  lastTrainingLog=logText;lastTrainingLogRun=info.run;
   const atEnd=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-30;
-  logs.textContent=lines.join('\n')||'训练开始后在这里显示真实日志。';
+  logs.textContent=logText;
   if(auto||atEnd)logs.scrollTop=logs.scrollHeight;
  }
  updateTrainingStart();$('#train-stop').disabled=!running;syncTrainingConvert();
@@ -298,7 +351,7 @@ function update(next){
  const key=JSON.stringify([project?.root,c.total,c.checked,c.draft,next.predicting,Math.round((window.devicePixelRatio||1)*10)]);if(key!==galleryKey){galleryKey=key;loadImages();}
  // results.csv grows every epoch, so poll it while training runs to keep the
  // meter and the loss/mAP numbers live instead of frozen until the end.
- if(running&&!trainingPoll){trainingPoll=setInterval(()=>refreshTrainingResults(),2500);}
+ if(running&&!trainingPoll){refreshTrainingResources();trainingPoll=setInterval(()=>{refreshTrainingResults();refreshTrainingResources();},2500);}
  if(!running&&trainingPoll){clearInterval(trainingPoll);trainingPoll=null;refreshTrainingResults();}
  if(previous.predicting&&!next.predicting){galleryKey='';loadImages();if(editor.name&&!editor.dirty){const name=editor.name,root=state.project?.root;rpc('load_annotation',{name}).then(label=>{if(editor.name!==name||state.project?.root!==root||editor.dirty)return;editor.proposal=label.proposal;editor.candidate();editor.render();}).catch(e=>toast(e.message));}}
  if(previous.training_info?.status!==info.status&&info.status==='completed'){modelKey='';refreshModels();refreshTrainingResults(true);toast('训练完成，已显示训练结果；可点“转换这个模型”直接导出。');}
@@ -378,12 +431,12 @@ let plotRequest=0,trainingPoll=null,splitKey='';
 async function refreshTrainingResults(force){
  const wrap=$('#training-results'),grid=$('#training-plots');
  if(!state.project){wrap.hidden=true;trainingHistory=null;return;}
- const token=++plotRequest;
+ const token=++plotRequest,projectRoot=state.project.root;
  let payload={plots:[],history:[],latest:null};
  try{payload=await api.trainingPlots();}catch{payload={plots:[],history:[],latest:null};}
- if(token!==plotRequest)return;
+ if(token!==plotRequest||state.project?.root!==projectRoot)return;
  trainingHistory=payload;
- const signature=(payload.plots||[]).map(entry=>entry.relative).join('|');
+ const signature=JSON.stringify([projectRoot,(payload.plots||[]).map(entry=>entry.relative)]);
  if(force||signature!==grid.dataset.signature){
   grid.dataset.signature=signature;
   grid.replaceChildren();
@@ -395,7 +448,7 @@ async function refreshTrainingResults(force){
    button.append(image,caption);
    button.onclick=()=>openPlot(plot.relative,plotLabel(plot.name));
    grid.append(button);
-   api.resultImage(plot.relative,900).then(asset=>{if(token===plotRequest&&asset?.url)image.src=asset.url;}).catch(()=>{button.remove();});
+   api.resultImage(plot.relative,900).then(asset=>{if(image.isConnected&&state.project?.root===projectRoot&&asset?.url)image.src=asset.url;}).catch(()=>{button.remove();});
   }
  }
  wrap.hidden=!(payload.plots||[]).length;
@@ -424,13 +477,16 @@ function validationFor(info,project){
  if(info.project&&info.project!==project.root)return {status:'idle',logs:[]};
  return info;
 }
+let validationSelection=null,validationHistoryToken=0,lastTrainingLog,lastTrainingLogRun;
 function renderValidation(info,project){
  const current=validationFor(info,project);
  const running=['starting','running'].includes(current.status);
- $('#validate-status').textContent={idle:'尚未运行',starting:'正在准备',running:'验证中',completed:'验证完成',failed:'验证失败',stopped:'已停止'}[current.status]||'尚未运行';
- $('#validate-run').textContent=current.run||'';
+ const selected=validationSelection;
+ const historical=selected&&selected.id!==current.id;
+ $('#validate-status').textContent=historical?'历史验证结果':({idle:'尚未运行',starting:'正在准备',running:'验证中',completed:'验证完成',failed:'验证失败',stopped:'已停止'}[current.status]||'尚未运行');
+ $('#validate-run').textContent=historical?[selected.id,selected.source_label].filter(Boolean).join(' · '):(current.error||current.run||'');
  const metrics=$('#validate-metrics');metrics.replaceChildren();
- const values=(current.metrics&&Object.keys(current.metrics).length)?current.metrics:state.validationMetrics;
+ const values=selected?.metrics??(current.status==='completed'?current.metrics:null);
  if(values)for(const [name,value] of Object.entries(values)){
   if(name==='任务')continue;
   const cell=document.createElement('div');const strong=document.createElement('strong');const label=document.createElement('span');
@@ -444,16 +500,16 @@ function renderValidation(info,project){
   label.textContent=name;cell.append(strong,label);metrics.append(cell);
  }
  const logs=$('#validate-log');const auto=$('#validate-autoscroll').checked;const atEnd=logs.scrollTop+logs.clientHeight>=logs.scrollHeight-30;
- logs.textContent=current.logs?.length?current.logs.join('\n'):'验证开始后在这里显示真实日志。';
+ logs.textContent=historical?'当前查看历史记录。':current.logs?.length?current.logs.join('\n'):'验证开始后在这里显示真实日志。';
  if(auto||atEnd)logs.scrollTop=logs.scrollHeight;
- $('#validate-start').disabled=running||!state.ready||!project||$('#validate-model').options.length===0;
+ $('#validate-start').disabled=running||!state.ready||!project||!$('#validate-model').value||['starting','training'].includes(state.trainingInfo?.status);
  $('#validate-stop').disabled=!running;
 }
 async function refreshValidationPlots(){
  if(!state.project){clearValidationVideo();$('#validate-plots-wrap').hidden=true;$('#validate-history-wrap').hidden=true;return;}
- const projectRoot=state.project.root;
+ const projectRoot=state.project.root,token=++validationHistoryToken;
  const records=await api.validationHistory().catch(()=>[]);
- if(state.project?.root!==projectRoot)return;
+ if(state.project?.root!==projectRoot||token!==validationHistoryToken)return;
  const history=$('#validate-history'),wrap=$('#validate-history-wrap');
  history.replaceChildren();
  wrap.hidden=!records.length;
@@ -466,12 +522,14 @@ async function refreshValidationPlots(){
   const headline=metrics['mAP@0.5']??metrics['掩膜 mAP@0.5']??metrics['关键点 mAP@0.5']??metrics['旋转框 mAP@0.5']??metrics['Top-1 准确率'];
   score.textContent=headline!=null?('mAP/准确率 '+(headline*100).toFixed(1)+'%'):'—';
   const open=document.createElement('button');open.type='button';open.className='text-button';open.textContent=record.video?'播放结果视频':'查看结果图';
-  open.onclick=()=>{state.validationMetrics=metrics;renderValidation(state.validationInfo,state.project);showValidationPlots(record);};
+  open.onclick=()=>{validationSelection=record;renderValidation(state.validationInfo,state.project);showValidationPlots(record);};
   row.append(when,score,open);window.artifactManager?.decorateValidation(row,record);history.append(row);
  }
- const latest=records[0];
- if(latest)showValidationPlots(latest);
- else{clearValidationVideo();$('#validate-plots').replaceChildren();$('#validate-plots-wrap').hidden=true;}
+ const current=validationFor(state.validationInfo,state.project);
+ validationSelection=validationSelection&&records.find(record=>record.id===validationSelection.id)||null;
+ if(!validationSelection&&current.status==='idle')validationSelection=records[0]||null;
+ renderValidation(state.validationInfo,state.project);
+ showValidationPlots(validationSelection||(current.status==='completed'?records.find(record=>record.id===current.id):null));
 }
 let validationVideoToken=0;
 function clearValidationVideo(){
@@ -491,7 +549,7 @@ async function showValidationPlots(record){
  showValidationVideo(record);
  const wrap=$('#validate-plots-wrap'),grid=$('#validate-plots');
  const names=Array.isArray(record?.plots)?record.plots.map(entry=>typeof entry==='string'?entry:entry.name):[];
- if(!names.length){wrap.hidden=true;return;}
+ if(!names.length){grid.replaceChildren();wrap.hidden=true;return;}
  grid.replaceChildren();wrap.hidden=false;
  for(const name of names){
   const relative='validation/'+record.id+'/'+name;
@@ -553,14 +611,15 @@ async function refreshModels(){
  for(const id of ['#train-model','#predict-model']){const select=$(id),previous=sameContext?select.value:'',existing=[...select.options].find(o=>o.value===previous);select.replaceChildren();const customPose=task==='pose'&&state.project.template?.preset!=='coco17';if(id==='#predict-model'&&customPose){const prompt=addOption(select,'','请选择骨点匹配的本地或已训练模型');prompt.disabled=true;}else for(const base of ['yolov8n','yolov8s','yolo11n','yolo11s','yolo26n'])addOption(select,base+suffix+'.pt',base+suffix+(catalog.find(item=>item.name===base+suffix+'.pt')?.local?' · 已缓存，可离线使用':' · 未缓存，需联网下载')+(task==='pose'?' · 人体预训练':''));for(const record of records)addOption(select,record.weights,(window.ExportScope?.runLabel(record.name)||record.name)+' · 本项目模型');if(existing&&previous&&![...select.options].some(o=>o.value===previous))select.add(existing);if([...select.options].some(o=>o.value===previous))select.value=previous;}
  // Validation compares project models against the frozen split; only this
  // project's own trained weights make sense there.
- const validate=$('#validate-model'),kept=validate.value;
+ const validate=$('#validate-model'),kept=sameContext?validate.value:'';
+ const previousOption=[...validate.options].find(option=>option.value===kept&&kept);
  validate.replaceChildren();
- if(!records.length){const prompt=addOption(validate,'','还没有本项目训练出的模型');prompt.disabled=true;}
- else{
-  const prompt=addOption(validate,'','请选择要验证的模型');prompt.disabled=true;
-  for(const record of records)addOption(validate,record.weights,record.name+' · 本项目模型');
-  if(kept&&[...validate.options].some(o=>o.value===kept))validate.value=kept;else validate.value=records[0].weights;
- }
+ const prompt=addOption(validate,'',records.length?'请选择要验证的模型':'请选择本项目模型或本地权重');
+ prompt.disabled=true;
+ for(const record of records)addOption(validate,record.weights,record.name+' · 本项目模型');
+ if(previousOption&&localWeightPaths.has(kept)&&!records.some(record=>record.weights===kept))validate.add(previousOption);
+ validate.value=kept&&[...validate.options].some(option=>option.value===kept)?kept:kept?'':records[0]?.weights||'';
+ renderValidation(state.validationInfo,state.project);
  renderExportModelSelect(records);renderExport(state);
  const list=$('#trained-models');list.replaceChildren();if(!records.length){const p=document.createElement('p');p.className='muted';p.textContent='训练完成后，best.pt 会出现在这里。';list.append(p);}
  for(const record of records){const row=document.createElement('div');row.className='model-row';const name=document.createElement('span');name.textContent=window.ExportScope?.runLabel(record.name)||record.name;name.title=record.name+' · '+record.weights;const use=document.createElement('button');use.textContent='用于预标注';use.onclick=async()=>{$('#predict-model').value=record.weights;await rpc('mode',{mode:'trained'});go('models');};const convert=document.createElement('button');convert.textContent='转换 / 量化';convert.onclick=()=>convertWeights(record.weights);row.append(name,use,convert);window.artifactManager?.decorateTrained(row,record);list.append(row);}
@@ -602,8 +661,8 @@ function renderShapes(){
   if(changed)note.textContent='“'+picked.name+'”会用'+taskNames[impliedTask]+'方式训练，创建后项目任务自动为'+taskNames[impliedTask]+'。';
  }
 }
-async function showNew(task='detect'){await editor.save();chooseTask(task);$('#project-error').textContent='';if(!projectsHome){const defaults=await api.defaults();projectsHome=defaults.projects;}if(!newRootEdited)$('#new-root').value=projectsHome+'/'+($('#new-name').value.trim().replace(/[\\/:*?"<>|]/g,'_')||'我的项目');$('#project-dialog').showModal();}
-async function openProject(){try{await editor.save();const path=await api.choose('project');if(path){await rpc('open_project',{path});await go('data');}}catch(e){toast(e.message);}}
+async function showNew(task='detect'){await editor.settleEdits();chooseTask(task);$('#project-error').textContent='';if(!projectsHome){const defaults=await api.defaults();projectsHome=defaults.projects;}if(!newRootEdited)$('#new-root').value=projectsHome+'/'+($('#new-name').value.trim().replace(/[\\/:*?"<>|]/g,'_')||'我的项目');$('#project-dialog').showModal();}
+async function openProject(){try{await editor.settleEdits();const path=await api.choose('project');if(path){await editor.settleEdits();await rpc('open_project',{path});await go('data');}}catch(e){toast(e.message);}}
 const pending=new Option('待审核（含未标注）','pending');$('#image-filter').add(pending);
 document.querySelectorAll('[data-window]').forEach(b=>b.onclick=()=>api.window(b.dataset.window));
 // Only the theme buttons, never the root element: <html> also carries a
@@ -611,8 +670,8 @@ document.querySelectorAll('[data-window]').forEach(b=>b.onclick=()=>api.window(b
 // app re-apply a theme — which read as "picking dark snaps back to light".
 document.querySelectorAll('button[data-theme]').forEach(b=>b.onclick=()=>api.theme(b.dataset.theme));
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));
-document.querySelectorAll('[data-flow]').forEach(b=>b.onclick=async()=>{try{if(!state.project){await showNew();return;}await editor.save();await rpc('mode',{mode:b.dataset.flow});await go({manual:'editor',pretrained:'models',trained:'train'}[b.dataset.flow]);}catch(e){toast(e.message);}});
-$('#mode').onchange=async()=>{try{if(!state.project){await showNew();return;}await editor.save();const mode=$('#mode').value;await rpc('mode',{mode});await go({manual:'editor',pretrained:'models',trained:'train'}[mode]);}catch(e){toast(e.message);}};
+document.querySelectorAll('[data-flow]').forEach(b=>b.onclick=async()=>{try{if(!state.project){await showNew();return;}await editor.settleEdits();await rpc('mode',{mode:b.dataset.flow});await go({manual:'editor',pretrained:'models',trained:'train'}[b.dataset.flow]);}catch(e){toast(e.message);}});
+$('#mode').onchange=async()=>{const mode=$('#mode').value;try{if(!state.project){await showNew();return;}await editor.settleEdits();await rpc('mode',{mode});await go({manual:'editor',pretrained:'models',trained:'train'}[mode]);}catch(e){toast(e.message);}};
 for(const id of ['#new-project','#new-project-main'])$(id).onclick=()=>showNew().catch(e=>toast(e.message));
 for(const id of ['#open-project','#open-project-main'])$(id).onclick=openProject;
 $('#close-project-dialog').onclick=()=>$('#project-dialog').close();
@@ -625,6 +684,7 @@ function pairs(text){return text.trim()?text.split(/[,，]/).filter(s=>s.trim())
 $('#project-form').onsubmit=async e=>{
  e.preventDefault();$('#project-error').textContent='';$('#create-project').disabled=true;$('#create-project').textContent='正在创建…';
  try{
+  await editor.settleEdits();
   const args={name:$('#new-name').value.trim(),task:newTask,classes:$('#new-classes').value.split(/[,，\n]/).map(s=>s.trim()).filter(Boolean),root:$('#new-root').value.trim(),preset:$('#new-preset').value};
   if(newTask==='pose'&&args.preset==='custom')args.template={points:$('#new-points').value.split('\n').map(s=>s.trim()).filter(Boolean),edges:pairs($('#new-edges').value),pairs:pairs($('#new-pairs').value)};
   await rpc('create_project',args);$('#project-dialog').close();await api.state().then(update);paging.page=0;galleryKey='';$('#image-filter').value='all';$('#image-search').value='';await loadImages();
@@ -647,12 +707,32 @@ function splitArgs(){return {split_mode:$('#split-mode').value,split_ratio:Numbe
 // bumped the counter while the previous response was still in flight.
 let splitPending=null;
 let splitRevision=0,splitResult=null;
+let splitSettingsVersion=0,splitSettingsPending=false;
+async function loadSavedSplitSettings(root){
+ const version=++splitSettingsVersion;
+ splitSettingsPending=!!root;
+ const defaults={mode:'ratio',ratio:20,count:1,seed:42,grouped:false};
+ const controls=['mode','ratio','count','seed','grouped'];
+ for(const key of controls)$('#split-'+key).disabled=!!root;
+ const saved=root?await rpc('project_split_settings').catch(()=>null):null;
+ if(version!==splitSettingsVersion||state.project?.root!==root)return;
+ const settings={...defaults,...saved};
+ for(const key of controls){
+  const input=$('#split-'+key);
+  if(key==='grouped')input.checked=settings.grouped;else input.value=String(settings[key]);
+  input.disabled=false;
+ }
+ splitSettingsPending=false;
+ invalidateSplitPreview();
+ if(page==='data'||page==='train')refreshSplitPreview();
+}
 function invalidateSplitPreview(){splitRevision++;splitKey='';splitResult=null;}
 function splitPreviewKey(){return JSON.stringify([state.project?.root,state.project?.counts,splitArgs(),splitRevision]);}
 function updateTrainingStart(){
  const project=state.project,info=state.training_info&&state.training_info.project===project?.root?state.training_info:{};
- const pending=splitKey!==splitPreviewKey()||!splitResult;
- const reason=!project?'请先打开项目。':!state.ready?'等待本地引擎就绪。':pending?'正在计算划分，请稍候。':!splitResult.ready?(splitResult.reason||'请检查已审核图片数量和划分设置。'):'';
+ const pending=splitSettingsPending||splitKey!==splitPreviewKey()||!splitResult;
+ const validating=['starting','running'].includes(state.validation_info?.status);
+ const reason=!project?'请先打开项目。':!state.ready?'等待本地引擎就绪。':validating?'请先完成或停止模型验证。':pending?'正在计算划分，请稍候。':!splitResult.ready?(splitResult.reason||'请检查已审核图片数量和划分设置。'):splitResult.training_ready===false?splitResult.training_reason:'';
  $('#train-start').disabled=trainingPending||['starting','training'].includes(info.status)||!!reason;
  $('#train-start').title=reason;
 }
@@ -669,10 +749,11 @@ function describeSplitPreview(preview){
  if(grouped&&Number.isInteger(preview.groups))summary.push(`独立组 ${preview.groups} 组`);
  const details=[];
  if(!preview.ready)details.push(preview.reason||'至少需要 2 张可用于划分的已审核图片。');
+ if(preview.training_ready===false&&preview.training_reason)details.push(preview.training_reason);
  if(grouped&&preview.video_groups>0)details.push(`同源视频组 ${preview.video_groups} 组`);
- if(grouped&&preview.similar_groups>0)details.push(`已识别近重复组 ${preview.similar_groups} 组`);
+ if(preview.similar_groups>0)details.push(`已识别重复或近重复组 ${preview.similar_groups} 组`);
  for(const warning of preview.warnings||[])if(warning&&!details.includes(warning))details.push(warning);
- return {text:(preview.ready?'':'无法开始训练 · ')+summary.join(' · '),details:details.length?details.map(text=>text.replace(/[。；]+$/,'')).join('。')+'。':''};
+ return {text:(preview.ready&&preview.training_ready!==false?'':'无法开始训练 · ')+summary.join(' · '),details:details.length?details.map(text=>text.replace(/[。；]+$/,'')).join('。')+'。':''};
 }
 async function refreshSplitPreview(force=false){
  if(force===true)invalidateSplitPreview();
@@ -693,11 +774,35 @@ async function refreshSplitPreview(force=false){
  splitPending={key,promise:operation};
  try{await operation;}finally{if(splitPending?.promise===operation)splitPending=null;}
 }
-$('#training-form').onsubmit=async e=>{e.preventDefault();trainingPending=true;$('#train-start').disabled=true;$('#training-status').textContent='准备已审核数据快照…';try{await editor.save();const args={model:$('#train-model').value,allow_download:$('#train-allow-download').checked,initialization:$('#train-initialization').value,device:$('#train-device').value,lr0:Number($('#train-lr0').value),optimizer:$('#train-optimizer').value,amp:$('#train-amp').checked};for(const name of ['epochs','batch','imgsz','workers','patience'])args[name]=Number($('#train-'+name).value);for(const [id,key] of [['lrf','lrf'],['weight-decay','weight_decay'],['momentum','momentum'],['iou','iou'],['confidence','conf'],['mosaic','mosaic'],['mixup','mixup'],['scale','scale'],['translate','translate'],['fliplr','fliplr'],['hsv-h','hsv_h'],['hsv-s','hsv_s'],['hsv-v','hsv_v']])args[key]=Number($('#train-'+id).value);Object.assign(args,splitArgs());await rpc('start_training',args);toast('训练任务已提交，正在加载初始权重；进度请查看训练状态和日志。');}catch(error){toast(error.message);}finally{trainingPending=false;api.state().then(update);}};
+// Persist only validated values so a partially edited input never becomes a default.
+for(const name of ['batch','epochs']){
+ const input=$('#train-'+name),key='training-'+name;
+ try{const saved=localStorage.getItem(key);if(saved!==null){const value=Number(saved);if(Number.isInteger(value)&&value>=Number(input.min)&&value<=Number(input.max))input.value=String(value);}}catch{}
+ input.addEventListener('change',()=>{if(input.value!==''&&input.checkValidity()){try{localStorage.setItem(key,input.value);}catch{}}});
+}
+let resourceRequestPending=false;
+async function refreshTrainingResources(){
+ if(resourceRequestPending)return;
+ resourceRequestPending=true;
+ try{
+  const sample=await api.trainingResources(),strip=$('#training-resources');
+  const gib=bytes=>(bytes/1024**3).toFixed(1)+' GB';
+  const cells=[['系统内存',gib(sample.memory.used)+' / '+gib(sample.memory.total)+' · '+sample.memory.percent.toFixed(0)+'%']];
+  for(const gpu of sample.gpus){
+   cells.push(['GPU '+gpu.index+' · '+gpu.name,gpu.utilization===null?'利用率暂不可用':gpu.utilization+'%']);
+   cells.push(['GPU '+gpu.index+' 显存',gpu.usedMiB===null||gpu.totalMiB===null?'暂不可用':(gpu.usedMiB/1024).toFixed(1)+' / '+(gpu.totalMiB/1024).toFixed(1)+' GB · '+(gpu.usedMiB/Math.max(1,gpu.totalMiB)*100).toFixed(0)+'%']);
+  }
+  strip.replaceChildren();
+  for(const [label,value] of cells){const cell=document.createElement('div'),strong=document.createElement('strong'),span=document.createElement('span');strong.textContent=value;span.textContent=label;cell.append(strong,span);strip.append(cell);}
+  $('#training-resources-note').textContent='整机占用 · '+new Date(sample.sampledAt).toLocaleTimeString('zh-CN')+' 更新 · 训练期间每 2.5 秒刷新'+(sample.gpuError?' · '+sample.gpuError:'');
+ }catch{$('#training-resources-note').textContent='资源数据暂不可用，下次刷新时重试。';}
+ finally{resourceRequestPending=false;}
+}
+$('#training-form').onsubmit=async e=>{e.preventDefault();for(const name of ['batch','epochs']){const input=$('#train-'+name);if(!input.value||!input.checkValidity()){input.reportValidity();toast(name==='batch'?'每批图片数请输入 1–512 的整数。':'训练轮数请输入 1–10000 的整数。');return;}try{localStorage.setItem('training-'+name,input.value);}catch{}}trainingPending=true;$('#train-start').disabled=true;$('#training-status').textContent='准备已审核数据快照…';try{await editor.settleEdits();const args={model:$('#train-model').value,allow_download:$('#train-allow-download').checked,initialization:$('#train-initialization').value,device:$('#train-device').value,lr0:Number($('#train-lr0').value),optimizer:$('#train-optimizer').value,amp:$('#train-amp').checked};for(const name of ['epochs','batch','imgsz','workers','patience'])args[name]=Number($('#train-'+name).value);for(const [id,key] of [['lrf','lrf'],['weight-decay','weight_decay'],['momentum','momentum'],['mosaic','mosaic'],['mixup','mixup'],['scale','scale'],['translate','translate'],['fliplr','fliplr'],['hsv-h','hsv_h'],['hsv-s','hsv_s'],['hsv-v','hsv_v']])args[key]=Number($('#train-'+id).value);Object.assign(args,splitArgs());await rpc('start_training',args);toast('训练任务已提交，正在加载初始权重；进度请查看训练状态和日志。');}catch(error){toast(error.message);}finally{trainingPending=false;api.state().then(update);}};
 $('#train-stop').onclick=async()=>{if(confirm('停止当前训练？已保存的检查点会保留。'))try{await rpc('stop_training');}catch(e){toast(e.message);}};
-$('#predict-form').onsubmit=async e=>{e.preventDefault();try{await editor.save();await rpc('predict',{weights:$('#predict-model').value,device:$('#predict-device').value,confidence:Number($('#predict-confidence').value),aliases:$('#predict-aliases').value});toast('已启动批量预标注，结果作为候选保存。');}catch(error){toast(error.message);}};
+$('#predict-form').onsubmit=async e=>{e.preventDefault();try{await editor.settleEdits();await rpc('predict',{weights:$('#predict-model').value,device:$('#predict-device').value,confidence:Number($('#predict-confidence').value),aliases:$('#predict-aliases').value});toast('已启动批量预标注，结果作为候选保存。');}catch(error){toast(error.message);}};
 $('#predict-stop').onclick=()=>rpc('stop_predict').catch(e=>toast(e.message));
-$('#predict-local').onclick=()=>localWeights('#predict-model');$('#train-local').onclick=()=>localWeights('#train-model');$('#validate-local').onclick=()=>localWeights('#validate-model');
+$('#predict-local').onclick=()=>localWeights('#predict-model');$('#train-local').onclick=()=>localWeights('#train-model');$('#validate-local').onclick=async()=>{await localWeights('#validate-model');renderValidation(state.validationInfo,state.project);};
 $('#train-initialization').onchange=()=>{const scratch=$('#train-initialization').value==='scratch';$('#train-allow-download').disabled=scratch;$('#train-local').disabled=scratch;};
 $('#refresh-models').onclick=()=>{modelKey='';refreshModels();};$('#open-results').onclick=()=>api.results();
 $('#training-convert').onclick=async()=>{
@@ -709,11 +814,17 @@ $('#training-autoscroll').onchange=()=>{if($('#training-autoscroll').checked){co
 // Shared by the form and by the toolbar, so validation can also be started
 // without going through a submit event.
 async function runValidation(){
- await editor.save();
+ await editor.settleEdits();
  const source=$('#validate-source').value;
  if(source!=='frozen'&&!$('#validate-path').value.trim())throw new Error('请先选择要验证的文件夹、图片或视频。');
- const result=await rpc('start_validation',{weights:$('#validate-model').value,device:$('#validate-device').value,batch:Number($('#validate-batch').value),imgsz:Number($('#validate-imgsz').value),confidence:Number($('#validate-confidence').value),iou:Number($('#validate-iou').value),plots:$('#validate-plots-toggle').checked,source,custom_path:source==='frozen'?'':$('#validate-path').value.trim(),video_step:Number($('#validate-step').value)});
- state.validationMetrics=null;
+ const args={weights:$('#validate-model').value,device:$('#validate-device').value,batch:Number($('#validate-batch').value),plots:$('#validate-plots-toggle').checked,source};
+ if(source!=='frozen')Object.assign(args,{imgsz:Number($('#validate-imgsz').value),confidence:Number($('#validate-confidence').value),iou:Number($('#validate-iou').value),custom_path:$('#validate-path').value.trim(),video_step:Number($('#validate-step').value)});
+ const result=await rpc('start_validation',args);
+ validationSelection=null;
+ if(state.validationInfo?.id!==result.id)state.validationInfo={...result,project:state.project.root,status:'starting'};
+ renderValidation(state.validationInfo,state.project);
+ showValidationPlots(null);
+ refreshValidationPlots();
  return result;
 }
 $('#validate-form').onsubmit=async e=>{
@@ -726,13 +837,22 @@ $('#validate-form').onsubmit=async e=>{
 };
 $('#validate-start').onclick=e=>{e.preventDefault();$('#validate-form').requestSubmit();};
 // Switching the validation target shows only the inputs it needs.
-$('#validate-source').onchange=()=>{
+function syncValidationFields(){
  const source=$('#validate-source').value;
  $('#validate-path-row').hidden=source==='frozen';
  $('#validate-step-row').hidden=source!=='video';
+ for(const key of ['imgsz','confidence','iou']){
+  const input=$('#validate-'+key);
+  input.disabled=source==='frozen';input.closest('label').hidden=input.disabled;
+ }
  $('#validate-path').placeholder={folder:'选择包含图片的文件夹',image:'选择一张图片',video:'选择一个视频文件'}[source]||'';
+}
+$('#validate-source').onchange=()=>{
+ syncValidationFields();
  $('#validate-path').value='';
 };
+syncValidationFields();
+$('#validate-model').onchange=()=>renderValidation(state.validationInfo,state.project);
 $('#validate-choose').onclick=async()=>{
  const source=$('#validate-source').value;
  if(source==='folder'){const path=await api.choose('source');if(path)$('#validate-path').value=path;return;}
@@ -776,14 +896,14 @@ const HELP={
  exportCalibration:{title:'转成 INT8，图片怎么校准',body:()=>[
   ['校准是什么','校准的是模型的数字范围，不是给图片改颜色、画框或重新训练。软件让原模型看一批真实图片，统计中间计算结果的范围，再用这些范围生成 INT8 模型。'],
   ['第一步 · 准备图片','单独准备一个文件夹，放至少约 100 张有代表性的真实训练图片，覆盖部署时的类别、光照、背景、距离和目标大小。可以有子文件夹；不用画框、标骨点或准备标签文件。不要拿最终测试集来校准。'],
-  ['第二步 · 选择目录','目标格式选 ONNX，计算精度选 INT8。点击“校准图片文件夹”旁的“选择”，选刚才的目录；“最多校准图片数”默认 100，会按路径排序取前 100 张，因此请提前把图片选得有代表性。'],
+  ['第二步 · 选择目录','目标格式选 ONNX，计算精度选 INT8。点击“校准图片文件夹”旁的“选择”，选刚才的目录；“最多校准图片数”默认 100，会按路径排序后等距抽样。请先选好有代表性的图片。'],
   ['第三步 · 点击开始转换','软件会自动读取图片并进行匹配模型的缩放、补边或裁剪。无需你手工改图或写命令。日志中出现“校准：图片路径”表示正在使用该图片，完成后生成 model-int8.onnx。'],
   ['第四步 · 检查效果','拿未用于校准的真实验证图片，对比原模型和 INT8 模型的漏检、误检及速度。当前模型验证页面只接收 PT，INT8 ONNX 需要在支持 ONNX 的目标推理软件中检查。转换成功仅表示文件生成并通过基本检查。'],
   ['图片少或效果下降怎么办','少量图片可以测试流程，但不能证明量化准确率。效果下降时，先补充缺失的光照、类别和场景，调整代表性图片后重新转换；也可以改用 FP32，或设备支持时尝试 FP16。']
  ]},
  split:{title:'训练 / 验证划分',body:[
   ['为什么要划分','模型只有在没见过的图片上才知道自己行不行。所以已审核的图片会被分成两部分：大部分用来“学”（训练集），留一小部分不参与学习，只用来打分（验证集）。'],
-  ['划分方式','按比例或按数量设置验证集目标，默认按图片划分。可勾选整组划分，将同源视频和已识别的重复图片分在同一侧。'],
+  ['划分方式','按比例或按数量设置验证集目标，默认按图片划分。完全相同的图片始终放在同一侧。可勾选整组划分，将已识别的同源视频和近重复图片也分在同一侧。'],
   ['验证集比例 %','填 20 表示目标为已审核图片的 20%，范围 5–50%。开启整组划分或沿用已有划分时，实际比例可能偏离目标。'],
   ['验证集目标数量','设置希望用于验证的图片数。开启整组划分或沿用已有划分时，实际数量可能偏离目标。'],
   ['划分随机种子','相同数据、分组规则和设置给出可重复划分。改比例、数量或种子会重新划分；重新划分后要在同一划分上重跑基线和改进模型，才能直接比较。'],
@@ -797,7 +917,7 @@ const HELP={
   ['每批图片 batch','一次同时处理几张图。显存不足就调小（2 或 4），显存富裕可以调大以加快训练。'],
   ['图片尺寸 imgsz','训练时把图片缩放到多大。640 是 YOLO 默认值；小目标多可以调到 960 或 1280，但更吃显存。'],
   ['初始学习率 lr0','每次更新模型时迈的步子大小。0.01 是 SGD 的常用值；太大容易不收敛，太小则学得很慢。'],
-  ['优化器 optimizer','决定怎么根据误差调整权重。SGD 通用稳定；Adam/AdamW 在小数据上有时收敛更快；auto 交给 Ultralytics 自己挑。'],
+  ['优化器 optimizer','决定怎么根据误差调整权重。SGD 通用稳定；Adam/AdamW 在小数据上有时收敛更快；auto 交给 Ultralytics 选择优化器，并使用它选出的初始学习率和动量。'],
   ['最终学习率系数 lrf','学习率在训练结束时降到初始值的多少倍。0.01 表示最后降到 1%。'],
   ['权重衰减 weight_decay','抑制模型把训练集“背下来”。数值越大，正则化越强。'],
   ['动量 momentum','沿用上一步的方向，让训练更平稳、少抖动。'],
@@ -813,9 +933,9 @@ const HELP={
  validate:{title:'模型验证',body:[
   ['验证在做什么','拿一份模型没学过的数据跑一遍，算出 mAP、精确率、召回率，并生成混淆矩阵和预测示例，判断模型到底能不能用。'],
   ['和训练时的区别','训练里的验证是顺带打分；这里是拿固定数据独立复测，方便比较不同权重、不同轮数的模型。'],
-  ['验证对象怎么选','· 训练时冻结的验证集：和训练分数同一口径，最适合横向比较。\n· 自选文件夹：把别的项目或新拍的图片复制一份进来当测试集，原文件不动。\n· 单张图片：快速看一张图的预测效果。\n· 视频：逐帧预测并生成带标记的可播放视频，支持暂停和拖动进度；截图间隔只影响结果截图，视频不含原音轨。'],
+  ['验证对象怎么选','· 训练时冻结的验证集：使用所选权重对应的快照和训练评估参数。\n· 自选文件夹：把别的项目或新拍的图片复制一份进来当测试集，原文件不动。\n· 单张图片：快速看一张图的预测效果。\n· 视频：逐帧预测并生成带标记的可播放视频，支持暂停和拖动进度；截图间隔只影响结果截图，视频不含原音轨。'],
   ['指标怎么看','mAP50 越高越好；mAP50-95 更严格，会把框的贴合程度也算进去。精确率高说明误报少，召回率高说明漏检少，两者常此消彼长，按任务取舍。'],
-  ['置信度阈值 conf','模型认为“这里有目标”的最低把握，默认 0.25。调高只保留很确定的框，误报少但容易漏；调低框更多，漏检少但误报多。评估模型真实水平时保持默认，便于和别人对比。'],
+  ['置信度阈值 conf','自选图片、文件夹或视频预测时的最低置信度，默认 0.25。冻结集评估沿用训练验证的阈值。'],
   ['IoU 阈值 iou','判定“两个框是同一个目标”的重叠比例门槛，默认 0.7。重叠超过这个比例就只保留分数最高的那个（非极大值抑制）。\n· 目标密集、互相遮挡（人群、货架）：调到 0.4~0.6，避免把挨在一起的目标合并掉。\n· 目标大而稀疏：保持 0.7 或略高。\n它只影响去重，不改变模型本身；换一个 IoU 复测指标就会变，所以两次对比请用同一个值。'],
   ['注意','验证结果只写入项目的 validation 目录，不会改动任何标注；本次使用的 conf 与 iou 会记录在结果里，方便对比两次验证。']
  ]},
@@ -921,7 +1041,7 @@ $('#export-stop').onclick=async()=>{try{await rpc('stop_export');}catch(error){t
 $('#export-form').onsubmit=async event=>{
  event.preventDefault();if(exportPending)return;exportPending=true;renderExport(state);
  try{
-  await editor.save();
+  await editor.settleEdits();
   await rpc('start_export',{weights:$('#export-model').value,target:$('#export-mode').value,format:$('#export-format').value,precision:$('#export-precision').value,imgsz:$('#export-mode').value==='maixcam'?[Number($('#export-height').value),Number($('#export-width').value)]:Number($('#export-imgsz').value),calibration:$('#export-calibration').value.trim(),calibration_limit:Number($('#export-calibration-limit').value)});
   toast(state.project?'转换已启动，输出保存在项目 exports 目录。':'转换已启动，输出保存在工作台 exports 目录。');
  }catch(error){toast(error.message);}finally{exportPending=false;api.state().then(update);}

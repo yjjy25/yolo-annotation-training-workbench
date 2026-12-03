@@ -38,8 +38,7 @@
   if(record.storage==='video-work')return window.videoTracking.seekFrame(Math.max(record.frames[0].frame,index),record.id);
   const frame=record.frames[Math.min(record.frames.length-1,Math.max(0,index))];
   if(!frame)return;
-  if(!await window.workbench.asset(frame.name).catch(()=>null)){toast('此帧已移出数据集，请换一帧。');return;}
-  await openImage(frame.name);syncTimeline();
+  if(await openImage(frame.name))syncTimeline();
  }
  $('#video-sequence').onchange=()=>openFrame(0).catch(e=>toast(e.message));
  $('#video-position').onchange=()=>openFrame(Number($('#video-position').value)).catch(e=>toast(e.message));

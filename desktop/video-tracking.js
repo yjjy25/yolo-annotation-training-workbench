@@ -1,6 +1,6 @@
 /* Video route owns playback and tracking. Canvas receives only explicit review frames. */
 (() => {
- let videoName=null,canvasName=null,reviewing=false,mountedVideo=false,routing=false;
+ let videoName=null,canvasName=null,reviewing=false,mountedVideo=false,routing=false,sourceChangeToken=0;
  const surface=[$('.editor-toolbar'),$('.editor-grid')],videoHost=$('#tracking-editor-host'),canvasPage=$('#page-editor');
  videoHost.append($('#tracking-strip'),$('#video-timeline'));
  const reviewFrames=()=>records.flatMap(r=>{const frames=new Map(r.frames.map(f=>[f.name,f]));return (r.review_frames||[]).filter(n=>frames.has(n)&&!r.accepted?.[n]).map(name=>({record:r,...frames.get(name)}));});
@@ -317,12 +317,16 @@
   };
  }
  async function openReview(name){
+  const projectRoot=state.project?.root;
+  if(page!=='editor')await go('editor',{openDefault:false});
+  if(page!=='editor'||projectRoot!==state.project?.root)return false;
+  const opened=await editor.open(name);
+  if(!opened||editor.name!==name||projectRoot!==state.project?.root)return false;
   reviewing=true;canvasName=name;
-  if(page!=='editor')await go('editor');
-  if(page!=='editor')return;
-  await editor.open(name);renderFilmstrip();sync();
+  renderFilmstrip();sync();
   const frames=reviewFrames(),at=frames.findIndex(f=>f.name===editor.name);
-  for(const next of frames.slice(at+1,at+3))editor.prefetchImage(next.name).catch(()=>{});
+  if(at>=0)editor.warmImage(frames[at+1]?.name);
+  return true;
  }
  async function sendReview(record=active()){
   if(!record||running())throw new Error('请先暂停追踪，再送到画布微调。');
@@ -349,27 +353,25 @@
    }finally{routing=false;}
   }else if(page==='editor'&&next!=='editor')canvasName=editor.name;
  }
- async function mount(next){
-  const inVideo=next==='video';
-  if(inVideo!==mountedVideo){
+ async function mount(next,openDefault=true){
+  const inVideo=next==='video',moving=inVideo!==mountedVideo;
+  if(moving){
    if(editor.confirming)await editor.confirming;
-   editor.forget();
    if(inVideo){videoHost.prepend(surface[0]);videoHost.append(surface[1]);videoHost.insertBefore($('#video-timeline'),surface[1]);}
    else for(const node of surface)canvasPage.append(node);
    mountedVideo=inVideo;
    if(inVideo){
     videoHost.hidden=!videoName;
     if(videoName)await editor.open(videoName);
-   }else if(next==='editor'){
-    const frames=reviewFrames();
-    const name=reviewing?(frames.find(f=>f.name===canvasName)?.name||frames[0]?.name):canvasName;
-    if(!name)reviewing=false;
-    if(name)await editor.open(name);
+    else if(editor.name)editor.forget();
    }
   }
-  if(next==='editor'&&!editor.name){
+  if(next==='editor'&&openDefault&&(moving||!editor.name)){
    const frames=reviewFrames(),name=reviewing?(frames.find(f=>f.name===canvasName)?.name||frames[0]?.name):canvasName;
-   if(name)await editor.open(name);else reviewing=false;
+   if(name)await editor.open(name);
+   else if(moving&&items[0])await openImage(items[0].name);
+   else if(moving&&editor.name)editor.forget();
+   if(!name)reviewing=false;
   }
   sync();syncTimeline();renderFilmstrip();
   requestAnimationFrame(()=>editor.fit());
@@ -384,11 +386,23 @@
   return null;
  }
  $('#canvas-source').onchange=async()=>{
+  const token=++sourceChangeToken,target=$('#canvas-source').value,wasReviewing=reviewing,projectRoot=state.project?.root;
+  const current=()=>token===sourceChangeToken&&projectRoot===state.project?.root;
   try{
-   await editor.save();
-   if($('#canvas-source').value==='video-review'&&reviewFrames()[0])await openReview(reviewFrames()[0].name);
-   else{reviewing=false;editor.forget();if(items[0])await editor.open(items[0].name);renderFilmstrip();sync();}
-  }catch(e){toast(e.message);}
+   await editor.settleEdits();
+   if(!current())return;
+   if(target==='video-review'&&reviewFrames()[0])await openReview(reviewFrames()[0].name);
+   else{
+    const first=items[0];
+    if(first){
+     const opened=await openImage(first.name);
+     if(!current())return;
+     if(!opened){reviewing=wasReviewing;sync();return;}
+    }
+    else editor.forget();
+    reviewing=false;renderFilmstrip();sync();
+   }
+  }catch(e){if(current()){reviewing=wasReviewing;sync();toast(e.message);}}
  };
  const originalNavigate=navigate;
  let navigationDelta=0,navigationTask=null;

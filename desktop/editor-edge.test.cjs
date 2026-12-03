@@ -78,6 +78,20 @@ for(const flags of [{ctrlKey:true},{altKey:true},{metaKey:true},{isComposing:tru
  e.key({key:'w',target:{tagName:'BODY'},preventDefault(){},...flags});
  assert.equal(e.mode,'select');passed++;
 }
+// CapsLock is a Delete alias on the canvas: one press removes the selection,
+// and holding it must not repeat against a target that is already gone.
+for(const key of ['CapsLock','Delete','Backspace']){
+ for(const repeat of [false,true]){
+  const e=editor(box);e.selected=0;e.callbacks.isEditor=()=>true;let prevented=0;const gone=repeat?0:1;
+  e.key({key,repeat,target:{tagName:'BODY'},preventDefault(){prevented++;}});
+  assert.equal(prevented,1);assert.equal(e.data.shapes.length,1-gone);
+  if(!repeat&&!e.data.shapes.length)assert.equal(e.selected,-1);
+  e.key({key,target:{tagName:'BODY'},preventDefault(){}});
+  // The follow-up press always ends with nothing left: it either removes the
+  // shape the repeat was ignored for, or finds nothing to remove.
+  assert.equal(e.data.shapes.length,0);passed++;
+ }
+}
 for(const dpr of [1,1.25,2]){
  context.devicePixelRatio=dpr;
  const e=editor(box);e.canvas.getBoundingClientRect=()=>({width:500,height:300});

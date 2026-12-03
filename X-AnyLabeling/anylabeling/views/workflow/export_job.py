@@ -6,6 +6,7 @@ import sys
 import uuid
 from PyQt6 import QtCore
 from anylabeling.services.workflow.model_export import options
+from anylabeling.services.workflow.project import write_json
 
 
 def output_root(project):
@@ -26,7 +27,7 @@ class ExportJob(QtCore.QObject):
         self.controller = controller
         self.process = None
         self.info = {'status': 'idle', 'logs': []}
-        self.buffer = ''
+        self.buffer = b''
 
     def active(self):
         return bool(self.process and self.process.state() != QtCore.QProcess.ProcessState.NotRunning)
@@ -47,7 +48,7 @@ class ExportJob(QtCore.QObject):
         self.payload = payload
         self.info = {'status': 'starting', 'logs': [], 'project': str(root), 'scope': scope,
                      'format': config['format'], 'precision': config['precision'], 'target': config['target']}
-        self.buffer = ''
+        self.buffer = b''
         process = self.process = QtCore.QProcess(self)
         process.setProcessChannelMode(QtCore.QProcess.ProcessChannelMode.MergedChannels)
         process.setWorkingDirectory(str(root))
@@ -67,14 +68,16 @@ class ExportJob(QtCore.QObject):
     def fail(self, message):
         self.info['status'] = 'failed'
         self.info['logs'].append(message)
+        self.remove_payload()
         self.controller.bridge.publish_state()
 
     def read(self, final=False):
-        self.buffer += bytes(self.process.readAllStandardOutput()).decode('utf-8', errors='replace')
-        if final and self.buffer and not self.buffer.endswith('\n'):
-            self.buffer += '\n'
-        while '\n' in self.buffer:
-            line, self.buffer = self.buffer.split('\n', 1)
+        self.buffer += bytes(self.process.readAllStandardOutput())
+        if final and self.buffer and not self.buffer.endswith(b'\n'):
+            self.buffer += b'\n'
+        while b'\n' in self.buffer:
+            raw_line, self.buffer = self.buffer.split(b'\n', 1)
+            line = raw_line.decode('utf-8', errors='replace')
             if line.startswith('EXPORT_RUN:'):
                 self.info['run'] = line[len('EXPORT_RUN:'):].strip()
             elif line.startswith('EXPORT_RESULT:'):
@@ -99,7 +102,13 @@ class ExportJob(QtCore.QObject):
     def finished(self, code, status):
         self.read(final=True)
         if self.info['status'] != 'stopped':
-            self.info['status'] = 'completed' if code == 0 and self.info.get('output') else 'failed'
+            output = self.info.get('output')
+            complete = code == 0 and output and Path(output).is_file()
+            self.info['status'] = 'completed' if complete else 'failed'
+            if code == 0 and not complete:
+                self.info['logs'].append('转换进程结束，但没有找到已检查的结果文件。')
+        if self.info['status'] != 'completed':
+            self.info.pop('output', None)
         if self.info.get('run'):
             directory = Path(self.info['run'])
             try:
@@ -111,11 +120,17 @@ class ExportJob(QtCore.QObject):
                     except (OSError, ValueError):
                         record = {}
                     record['status'] = 'stopped'
-                    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
+                    write_json(record_path, record)
             except OSError as error:
                 self.info['logs'].append('无法保存日志：' + str(error))
-        self.payload.unlink(missing_ok=True)
+        self.remove_payload()
         self.controller.bridge.publish_state()
+
+    def remove_payload(self):
+        try:
+            self.payload.unlink(missing_ok=True)
+        except OSError as error:
+            self.info['logs'].append('无法删除转换请求文件：' + str(error))
 
     def stop(self):
         if not self.active():

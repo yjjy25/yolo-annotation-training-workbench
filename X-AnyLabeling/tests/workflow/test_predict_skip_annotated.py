@@ -4,7 +4,7 @@ import sys
 import pytest
 from PIL import Image
 from anylabeling.services.workflow.project import Project, write_json, digest, read_json
-from anylabeling.services.workflow import predict
+from anylabeling.services.workflow import desktop, predict
 
 
 def project_with_images(tmp_path, count=6, task='detect'):
@@ -14,7 +14,7 @@ def project_with_images(tmp_path, count=6, task='detect'):
     return project
 
 
-def fake_model(monkeypatch, task='detect', during=None):
+def fake_model(monkeypatch, task='detect', during=None, top1conf=.8):
     calls=[];loads=[]
     class Model:
         names={0:'object'}
@@ -23,7 +23,7 @@ def fake_model(monkeypatch, task='detect', during=None):
         def predict(self, image, **kwargs):
             calls.append(Path(image).name)
             if during:during(Path(image))
-            return [SimpleNamespace(orig_shape=(48,64),boxes=None,probs=SimpleNamespace(top1=0))]
+            return [SimpleNamespace(orig_shape=(48,64),boxes=None,probs=SimpleNamespace(top1=0,top1conf=top1conf))]
     monkeypatch.setitem(sys.modules,'ultralytics',SimpleNamespace(YOLO=Model))
     return calls,loads
 
@@ -75,3 +75,26 @@ def test_classification_only_predicts_unlabeled_images(tmp_path, monkeypatch):
     assert calls==['1.png']
     proposal=read_json(project.root/'proposals'/'latest'/'1.json')
     assert proposal['annotation']['flags']=={'object':True}
+
+
+def test_classification_threshold_clears_old_low_confidence_proposal(tmp_path, monkeypatch):
+    project=project_with_images(tmp_path,count=1,task='classify')
+    fake_model(monkeypatch,task='classify',top1conf=.53)
+    candidate=project.root/'proposals'/'latest'/'0.json'
+    predict.run(project.root,'fixture.pt','cpu',.53)
+    assert read_json(candidate)['annotation']['flags']=={'object':True}
+    predict.run(project.root,'fixture.pt','cpu',.99)
+    assert not candidate.exists()
+    assert desktop.load_annotation(project,'0.png')['proposal'] is None
+    assert not project.annotation('0.png').exists()
+
+
+def test_legacy_empty_classification_cannot_be_loaded_or_accepted(tmp_path):
+    project=project_with_images(tmp_path,count=1,task='classify')
+    candidate=project.root/'proposals'/'latest'/'0.json'
+    write_json(candidate,{'annotation':{'flags':{'object':False}}})
+    assert desktop.load_annotation(project,'0.png')['proposal'] is None
+    with pytest.raises(ValueError,match='重新生成候选'):
+        desktop.accept_candidate(project,'0.png')
+    assert not project.annotation('0.png').exists()
+    assert candidate.is_file()

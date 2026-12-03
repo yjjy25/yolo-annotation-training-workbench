@@ -1368,12 +1368,20 @@ class LabelConverter:
                             "keypoints": {},
                         }
                     if shape_type == "rectangle":
+                        if pose_data[group_id]["rectangle"]:
+                            raise PoseGroupError(
+                                f"Multiple rectangles for pose group_id={group_id} in {input_file}."
+                            )
                         if len(points) == 2:
                             points = rectangle_from_diagonal(points)
                         pose_data[group_id]["rectangle"] = points
                         pose_data[group_id]["box_label"] = label
                     else:
                         x, y = points[0]
+                        if label in pose_data[group_id]["keypoints"]:
+                            raise PoseGroupError(
+                                f"Duplicate keypoint {label!r} for pose group_id={group_id} in {input_file}."
+                            )
                         difficult = shape.get("difficult", False)
                         visible = 1 if difficult is True else 2
                         pose_data[group_id]["keypoints"][label] = [

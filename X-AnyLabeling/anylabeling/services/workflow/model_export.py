@@ -66,9 +66,12 @@ def options(args):
         folder = Path(str(args.get('calibration', '')))
         if not args.get('calibration') or not folder.is_dir():
             raise ValueError('INT8 需要选择有代表性的真实校准图片文件夹。')
-        calibration = sorted(p.resolve() for p in folder.rglob('*') if p.is_file() and p.suffix.lower() in IMAGES)[:limit]
+        calibration = sorted({p.resolve() for p in folder.rglob('*') if p.is_file() and p.suffix.lower() in IMAGES})
         if not calibration:
             raise ValueError('校准文件夹内没有支持的图片。')
+        if len(calibration) > limit:
+            last = len(calibration) - 1
+            calibration = [calibration[index * last // max(1, limit - 1)] for index in range(limit)]
     if fmt == 'onnx':
         for module in ('onnx', 'onnxruntime') + (('onnxslim',) if target == 'maixcam' else ()):
             if importlib.util.find_spec(module) is None:
@@ -209,22 +212,75 @@ def export_torchscript(model, kwargs):
             cls.save = original
 
 
+def check_onnx_output(path, input_shape, precision):
+    import numpy as np
+    import onnx
+    import onnxruntime as ort
+    from onnxruntime.capi.onnxruntime_pybind11_state import NotImplemented as OrtNotImplemented
+
+    graph = onnx.load(str(path))
+    onnx.checker.check_model(graph)
+
+    def tensors(values):
+        return [
+            {'name': value.name, 'dtype': onnx.TensorProto.DataType.Name(value.type.tensor_type.elem_type),
+             'shape': [dim.dim_value if dim.HasField('dim_value') else dim.dim_param or None
+                       for dim in value.type.tensor_type.shape.dim]}
+            for value in values
+        ]
+
+    inputs = tensors(graph.graph.input)
+    outputs = tensors(graph.graph.output)
+    if len(inputs) != 1 or inputs[0]['shape'] != input_shape or inputs[0]['dtype'] != 'FLOAT':
+        raise ValueError(f'导出的 ONNX 输入与请求不一致：预期 FP32 {input_shape}，实际 {inputs}。')
+    if not outputs:
+        raise ValueError('导出的 ONNX 没有输出。')
+    metadata = {item.key: item.value for item in graph.metadata_props}
+    record = {'onnx_io': {'inputs': inputs, 'outputs': outputs},
+              'output_shapes': [value['shape'] for value in outputs]}
+    if 'end2end' in metadata:
+        record['end2end'] = metadata['end2end'].lower() == 'true'
+    try:
+        session = ort.InferenceSession(str(path), providers=['CPUExecutionProvider'])
+        results = session.run(None, {inputs[0]['name']: np.zeros(input_shape, dtype=np.float32)})
+    except OrtNotImplemented as error:
+        if precision != 'fp16':
+            raise
+        # Some half-precision kernels are available only on the target provider.
+        record['runtime_check'] = {'status': 'skipped', 'provider': 'CPUExecutionProvider', 'reason': str(error)}
+        print('FP16 通过 ONNX 结构检查。CPU 推理运行库缺少所需算子，请在目标运行库验证。', flush=True)
+    else:
+        if not all(np.isfinite(value).all() for value in results):
+            raise ValueError('CPU 推理结果包含非有限数值，导出未通过检查。')
+        record['output_shapes'] = [list(value.shape) for value in results]
+        record['runtime_check'] = {'status': 'passed', 'provider': 'CPUExecutionProvider'}
+    return graph, record
+
+
 def run(root, args):
+    from anylabeling.services.workflow.project import write_json
+
     config = options(args)
+    source_hash = sha256(config['weights'])
     root = Path(root).resolve()
     folder = root / 'exports' / (datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8])
     folder.mkdir(parents=True, exist_ok=False)
     record = dict(config, status='running', run=str(folder), root=str(root),
-                  scope=args.get('scope', 'project'), source_sha256=sha256(config['weights']))
+                  scope=args.get('scope', 'project'), source_sha256=source_hash)
     def save():
-        (folder / 'export.json').write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
+        write_json(folder / 'export.json', record)
     save()
     print('EXPORT_RUN:' + str(folder), flush=True)
+    source = folder / 'source.pt'
+    converted = folder / 'converted.onnx'
+    exported = None
+    output = None
     try:
-        from ultralytics import YOLO
+        from ultralytics import YOLO, __version__ as ultralytics_version
         # Ultralytics writes beside its input: use a private copy for every job.
-        source = folder / 'source.pt'
-        shutil.copy2(config['weights'], source)
+        shutil.copyfile(config['weights'], source)
+        if sha256(source) != source_hash:
+            raise ValueError('源权重在复制期间发生变化，请重新选择权重后导出。')
         try:
             model = YOLO(str(source))
         except Exception as error:
@@ -232,6 +288,14 @@ def run(root, args):
                 f'无法按 Ultralytics YOLO 权重加载这个 .pt：{error}。'
                 '请确认文件本身是 YOLO 训练得到的 PT 权重；YOLOv5 或非 Ultralytics 框架的权重需要先转换成 '
                 'Ultralytics 格式，不能直接在此转换。') from error
+        size = config['imgsz'] if isinstance(config['imgsz'], list) else [config['imgsz']] * 2
+        model_stride = model.model.stride
+        stride = int(model_stride.max() if hasattr(model_stride, 'max') else model_stride)
+        if any(value % stride for value in size):
+            raise ValueError(f'这个模型的最大步幅为 {stride}，导出高度和宽度都必须为 {stride} 的倍数。')
+        channels = model.model.yaml.get('channels', 3)
+        input_shape = [1, channels, *size]
+        record.update(input_shape=input_shape, ultralytics_version=ultralytics_version)
         profile = maixcam_family(model) if config['target'] == 'maixcam' else None
         classes = profile['classes'] if profile else None
         print(f"转换 {model.task} → {config['format']} / {config['precision']}，尺寸 {config['imgsz']}", flush=True)
@@ -249,18 +313,20 @@ def run(root, args):
                   '云端量化需另行提交 MaixHub。', flush=True)
         record['export_args'] = kwargs
         save()
-        exported = Path(export_torchscript(model, kwargs) if config['format'] == 'torchscript' else model.export(**kwargs)).resolve()
-        if not exported.is_file() or folder not in exported.parents:
+        candidate = Path(export_torchscript(model, kwargs) if config['format'] == 'torchscript' else model.export(**kwargs)).resolve()
+        if not candidate.is_file() or folder not in candidate.parents or candidate == source:
             raise ValueError('导出器未生成预期的结果文件。')
-        output = folder / (((('maixcam-' + profile['family']) if profile else 'model')) + '-' + config['precision'] + exported.suffix)
+        exported = candidate
+        prepared = exported
+        output = folder / f"{('maixcam-' + profile['family']) if profile else 'model'}-{config['precision']}{exported.suffix}"
         if config['precision'] == 'fp16':
             import onnx
             from onnxruntime.transformers.float16 import convert_float_to_float16
             from onnxruntime.transformers.onnx_model import OnnxModel
-            converted = convert_float_to_float16(onnx.load(str(exported)), keep_io_types=True)
-            OnnxModel(converted).topological_sort()
-            onnx.checker.check_model(converted)
-            onnx.save(converted, str(output))
+            half = convert_float_to_float16(onnx.load(str(exported)), keep_io_types=True)
+            OnnxModel(half).topological_sort()
+            onnx.save(half, str(converted))
+            prepared = converted
         elif config['precision'] == 'int8':
             import onnx
             import cv2
@@ -268,10 +334,18 @@ def run(root, args):
             import onnxruntime as ort
             from onnxruntime.quantization import CalibrationDataReader, QuantFormat, QuantType, quantize_static
             from ultralytics.data.augment import LetterBox, classify_transforms
+            from ultralytics.utils.patches import imread
             session = ort.InferenceSession(str(exported), providers=['CPUExecutionProvider'])
-            input_name = session.get_inputs()[0].name
-            size = config['imgsz']
-            classification = classify_transforms(size=size) if model.task == 'classify' else None
+            inputs = session.get_inputs()
+            if len(inputs) != 1 or inputs[0].shape != input_shape or inputs[0].type != 'tensor(float)':
+                raise ValueError(f'原始 ONNX 的输入与校准要求不一致，预期 FP32 {input_shape}。')
+            input_name = inputs[0].name
+            del session
+            if model.task == 'classify' and channels != 3:
+                raise ValueError('INT8 分类校准需要三通道 RGB 模型。')
+            classification = classify_transforms(size=tuple(size)) if model.task == 'classify' else None
+            letterbox = LetterBox(tuple(size), auto=False)
+            read_mode = {1: cv2.IMREAD_GRAYSCALE, 3: cv2.IMREAD_COLOR}.get(channels, cv2.IMREAD_UNCHANGED)
             class Reader(CalibrationDataReader):
                 def __init__(self):
                     self.paths = iter(config['calibration'])
@@ -280,47 +354,40 @@ def run(root, args):
                     if path is None:
                         return None
                     print('校准：' + path, flush=True)
-                    image = cv2.imread(path)
+                    image = imread(path, read_mode)
                     if image is None:
                         raise ValueError('校准图片无法读取：' + path)
+                    if image.shape[2] != channels:
+                        raise ValueError(f'校准图片通道数与模型的 {channels} 通道输入不一致：{path}')
                     if classification:
                         from PIL import Image
                         tensor = classification(Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))).numpy()[None]
                     else:
-                        image = LetterBox((size, size), auto=False)(image=image)
-                        tensor = np.ascontiguousarray(image[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32) / 255.0
+                        image = letterbox(image=image)
+                        if channels == 3:
+                            image = image[:, :, ::-1]
+                        tensor = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32) / 255.0
                     return {input_name: tensor}
-            quantize_unicode(onnx, quantize_static, onnx.load(str(exported)), str(output), Reader(), quant_format=QuantFormat.QDQ,
+            quantize_unicode(onnx, quantize_static, onnx.load(str(exported)), str(converted), Reader(), quant_format=QuantFormat.QDQ,
                             activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
                             per_channel=True, op_types_to_quantize=['Conv', 'MatMul', 'Gemm'])
-        else:
-            exported.rename(output)
+            prepared = converted
         if config['format'] == 'onnx':
-            import onnx
-            onnx.checker.check_model(str(output))
+            graph, checks = check_onnx_output(prepared, input_shape, config['precision'])
+            record.update(checks)
             if config['target'] == 'maixcam':
-                record['maixcam_check'] = check_maixcam(onnx.load(str(output)), config['imgsz'], classes,
+                record['maixcam_check'] = check_maixcam(graph, size, classes,
                                                        profile['family'], profile['head'])
-            if config['precision'] != 'fp16':
-                import numpy as np
-                import onnxruntime as ort
-                session = ort.InferenceSession(str(output), providers=['CPUExecutionProvider'])
-                size = config['imgsz'] if isinstance(config['imgsz'], list) else [config['imgsz']] * 2
-                results = session.run(None, {session.get_inputs()[0].name: np.zeros((1, 3, *size), dtype=np.float32)})
-                if not all(np.isfinite(value).all() for value in results):
-                    raise ValueError('CPU 推理结果包含非有限数值，导出未通过检查。')
-                record['output_shapes'] = [list(value.shape) for value in results]
         else:
             import torch
-            with open(output, 'rb') as stream:
+            with open(prepared, 'rb') as stream:
                 traced = torch.jit.load(stream, map_location='cpu')
             with torch.inference_mode():
-                traced(torch.zeros(1, 3, config['imgsz'], config['imgsz']))
-        if sha256(config['weights']) != record['source_sha256']:
+                traced(torch.zeros(input_shape))
+            record['runtime_check'] = {'status': 'passed', 'provider': 'PyTorch CPU'}
+        if sha256(config['weights']) != source_hash:
             raise ValueError('源权重在转换期间发生变化，请重新选择权重后导出。')
         if config['target'] == 'maixcam':
-            import ultralytics
-            record['ultralytics_version'] = ultralytics.__version__
             record['guide'] = str(folder / 'MaixCAM使用说明.md')
             names = model.names
             labels = [names[i] for i in range(classes)]
@@ -337,21 +404,29 @@ def run(root, args):
                 '未进行云端编译和板端精度验证。MaixHub 页面上的模型类型必须与此一致，否则转换会失败。\n\n'
                 '此模式面向 MaixCAM / Pro，MaixCAM2 请按官方对应文档重新适配。\n'
                 '官方说明：https://wiki.sipeed.com/maixpy/doc/zh/ai_model_converter/online_converter.html\n', encoding='utf-8')
-        record.update(status='completed', output=str(output), bytes=output.stat().st_size,
-                      sha256=sha256(output), task=model.task, names=model.names,
+        output_bytes, output_hash = prepared.stat().st_size, sha256(prepared)
+        prepared.replace(output)
+        record.update(status='completed', output=str(output), bytes=output_bytes,
+                      sha256=output_hash, task=model.task, names=model.names,
                       note=(f'{profile["label"]} 检测导出与检查通过（{family_check.get("profile", profile["family"])}）；'
                             '尚需 MaixHub 云端量化与板端验证。' if config['target'] == 'maixcam' else
                             'INT8 为静态 QDQ 量化；请在目标设备上重新验证精度。FP16 需目标推理引擎支持半精度算子。'))
         save()
-        source.unlink()  # Only remove our own temporary weight copy after success.
-        if exported.exists() and exported != output:
-            exported.unlink()
         print('完成：' + str(output), flush=True)
         return record
     except Exception as error:
         record.update(status='failed', error=str(error))
+        for field in ('output', 'bytes', 'sha256'):
+            record.pop(field, None)
         save()
         raise
+    finally:
+        for scratch in (source, converted, exported, output):
+            if scratch is not None and not (scratch == output and record['status'] == 'completed'):
+                try:
+                    scratch.unlink(missing_ok=True)
+                except OSError as error:
+                    print(f'无法清理临时文件 {scratch.name}：{error}', flush=True)
 
 
 if __name__ == '__main__':
